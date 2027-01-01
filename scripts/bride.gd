@@ -21,10 +21,10 @@ const P := {
 }
 func _init() -> void:
 	id = "bride"; hp_max = Game.ENTITIES.bride.hp; tint = PALE; radius = .6; height = 2.4
-	body = SpectreModel.make("bride", { rim_col = PALE, rim = .5, gain = 1.0, fade_h = .45, lace = 1.0, rough = .5 }); body.scale = Vector3.ONE * 1.13; add_child(body); mat = body.mat
+	body = SpectreModel.make("bride", { rim_col = PALE, rim = .5, gain = 1.0, fade_h = .45, lace = 1.0, rough = .88 }); body.scale = Vector3.ONE * 1.13; add_child(body); mat = body.mat
 	for s in [-1, 1]: # olhos brancos acesos no fundo das órbitas
-		var e := Mats.sphere(.0125, Mats.glow(Color(.85, .93, 1), 2.6), Vector3(.0305 * s, .191, .071), null); e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; body.attach("head", e); eyes.append(e)
-	heart = Mats.omni(Color(1, .2, .35), .45, .8, Vector3(0, .2, .30), self); remove_child(heart); body.attach("chest", heart); var g := Mats.sphere(.022, Mats.glow(Color(1, .16, .3), 2.6), Vector3(0, .262, .118), null); body.attach("chest", g); heart.set_meta("gem", g); body.set_pose(P.idle)
+		var e := Mats.sphere(.0168, Mats.glow(Color(.85, .93, 1), 2.0), Vector3(.0367 * s, .1299, .1132), null); e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; body.attach("head", e); eyes.append(e)
+	heart = Mats.omni(Color(1, .2, .35), .10, .5, Vector3(0, .26, .30), self); remove_child(heart); body.attach("chest", heart); var g := Mats.sphere(.016, Mats.glow(Color(1, .16, .3), 2.2), Vector3(0, .30, .105), null); body.attach("chest", g); heart.set_meta("gem", g); body.set_pose(P.idle)
 
 func demo(s: String) -> void: body.set_pose(P.get(s, P.idle))
 

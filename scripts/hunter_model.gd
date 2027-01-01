@@ -1,39 +1,27 @@
 class_name HunterModel extends Node3D
-## Visual do Hunter: modelo, armas, Soul Core e mistura de animações (corpo todo + tronco).
+## O Hunter: modelo esculpido e animação por poses. Pernas seguem a velocidade;
+## tronco mistura mira, tiro, lâmina, recarga, poder, dano e queda.
 
-var tree: AnimationTree
-var anim: AnimationPlayer
+var body: SpectreModel
 var gun: Node3D
 var blade: Node3D
 var muzzle: Node3D
 var core: MeshInstance3D
 var core_light: OmniLight3D
-var over: StandardMaterial3D
-var skel: Skeleton3D
 var aim := 0.0
 var bp := Vector2.ZERO
-const UP := ["chest", "head", "upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "handslot.l", "upperarm.r", "lowerarm.r", "wrist.r", "hand.r", "handslot.r", "spine"]
+var ph := 0.0
+var acts := {}             # ação -> [tempo, duração]
+var breath := 0.0
+const LEN := { shoot = .22, reload = 1.0, cast = .9, melee = .62, melee2 = .62, hit = .4, dodge = .55, death = 1.1 }
 
 func _ready() -> void:
-	var m: Node3D = load("res://assets/chars/hunter.glb").instantiate(); m.scale = Vector3.ONE * .78; add_child(m)
-	anim = m.find_children("*", "AnimationPlayer", true, false)[0]; skel = m.find_children("*", "Skeleton3D", true, false)[0]
-	var mt := StandardMaterial3D.new(); mt.albedo_texture = load("res://assets/chars/hunter_tex.png"); mt.roughness = .75; mt.rim_enabled = true; mt.rim = .35; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
-	over = StandardMaterial3D.new(); over.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; over.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; over.albedo_color = Color.BLACK
-	for i: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
-		if "Crossbow" in i.name or "Knife" in i.name or "Throwable" in i.name: i.visible = false
-		else: i.material_override = mt; i.material_overlay = over
-	var r := _bone("handslot.r"); gun = Node3D.new(); r.add_child(gun); blade = make_blade(); blade.visible = false; r.add_child(blade)
-	var w := _bone("lowerarm.l"); var t := TorusMesh.new(); t.inner_radius = .13; t.outer_radius = .2; t.rings = 16; t.ring_segments = 8
-	Mats.mesh(t, Mats.solid(Color(.12, .13, .17), .3, .7), Vector3(0, .13, 0), w); core = Mats.sphere(.1, Mats.glow(Game.COL.tech, 2.6), Vector3(0, .13, -.17), w); core_light = Mats.omni(Game.COL.tech, .5, 2.5, Vector3(0, .1, -.3), w)
-	set_gun(Game.weapon); _tree(m); skel.add_child(HeadSize.new())
-
-## Cabeça menor que a do modelo original: proporção mais adulta e mira livre.
-class HeadSize extends SkeletonModifier3D:
-	func _process_modification_with_delta(_d: float) -> void:
-		var s := get_skeleton(); s.set_bone_pose_scale(s.find_bone("head"), Vector3.ONE * .74)
-
-func _bone(n: String) -> BoneAttachment3D:
-	var b := BoneAttachment3D.new(); b.bone_name = n; skel.add_child(b); return b
+	body = SpectreModel.make("hunter", { rim_col = Color(.45, .62, 1.0), rim = .42, gain = 1.25, fade_h = .001, rough = .82, wind = .55, near_fade = 0.0, weave = .55 }); body.human = true; add_child(body)
+	gun = Node3D.new(); gun.position = Vector3(.028, -.088, .012); gun.rotation.x = PI / 2; body.attach("hand.r", gun); blade = make_blade(); blade.position = Vector3(.028, -.088, .012); blade.rotation.x = 2.3; blade.visible = false; body.attach("hand.r", blade)
+	var w := Node3D.new(); w.scale = Vector3.ONE * .86; body.attach("fore.l", w); var dark := Mats.solid(Color(.09, .10, .13), .3, .7); var steel := Mats.solid(Color(.30, .33, .40), .3, .7) # Soul Core no antebraço
+	Mats.cyl(.060, .064, .17, dark, Vector3(.014, -.135, .032), w).rotation.x = -.22; for y in [-.06, -.21]: var t := TorusMesh.new(); t.inner_radius = .055; t.outer_radius = .074; t.rings = 18; t.ring_segments = 6; Mats.mesh(t, steel, Vector3(.014, y, .03 - y * .03), w).rotation.x = -.22
+	core = Mats.sphere(.030, Mats.glow(Game.COL.tech, 2.6), Vector3(.072, -.135, .036), w); core_light = Mats.omni(Game.COL.tech, .5, 1.6, Vector3(.16, -.13, .04), w); var chip := Mats.box(Vector3(.036, .054, .01), Mats.glow(Game.COL.tech, 1.7), Vector3(.075, .18, .150), null); body.attach("chest", chip)
+	set_gun(Game.weapon)
 
 static func make_gun(id: String) -> Node3D:
 	var g := Node3D.new(); var dark := Mats.solid(Color(.1, .11, .15), .35, .6); var steel := Mats.solid(Color(.34, .37, .45), .3, .7); var gl := Mats.glow(Game.WEAPONS[id].color, 2.4); var mz := Marker3D.new(); mz.name = "Muzzle"
@@ -55,37 +43,43 @@ static func make_blade() -> Node3D:
 
 func set_gun(id: String) -> void:
 	for c in gun.get_children(): c.free()
-	var g := make_gun(id); gun.add_child(g); muzzle = g.get_node("Muzzle")
-
-func _tree(m: Node3D) -> void:
-	for n in ["Idle", "Running_A", "Running_Strafe_Left", "Running_Strafe_Right", "Walking_Backwards", "1H_Ranged_Aiming", "Cheer"]: anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
-	var bt := AnimationNodeBlendTree.new(); var bs := AnimationNodeBlendSpace2D.new(); bs.min_space = Vector2(-1, -1); bs.max_space = Vector2(1, 1)
-	for p in [["Idle", Vector2.ZERO], ["Running_A", Vector2(0, 1)], ["Walking_Backwards", Vector2(0, -1)], ["Running_Strafe_Left", Vector2(-1, 0)], ["Running_Strafe_Right", Vector2(1, 0)]]: bs.add_blend_point(_an(p[0]), p[1], -1, p[0])
-	bs.sync = true; bt.add_node("loco", bs); bt.add_node("aimp", _an("1H_Ranged_Aiming"))
-	var b := AnimationNodeBlend2.new(); _filter(b); bt.add_node("aim", b); bt.connect_node("aim", 0, "loco"); bt.connect_node("aim", 1, "aimp")
-	var prev := "aim"
-	for s in [["shoot", "1H_Ranged_Shoot", true], ["reload", "1H_Ranged_Reload", true], ["cast", "Spellcast_Raise", true], ["melee", "1H_Melee_Attack_Slice_Horizontal", true], ["melee2", "1H_Melee_Attack_Slice_Diagonal", true], ["hit", "Hit_A", true], ["dodge", "Dodge_Forward", false], ["death", "Death_A", false]]:
-		var o := AnimationNodeOneShot.new(); o.fadein_time = .05; o.fadeout_time = .15
-		if s[2]: _filter(o)
-		if s[0] == "death": o.fadeout_time = 9999
-		bt.add_node(s[0] + "_a", _an(s[1])); bt.add_node(s[0] + "_t", AnimationNodeTimeScale.new()); bt.add_node(s[0], o)
-		bt.connect_node(s[0] + "_t", 0, s[0] + "_a"); bt.connect_node(s[0], 0, prev); bt.connect_node(s[0], 1, s[0] + "_t"); prev = s[0]
-	bt.connect_node("output", 0, prev)
-	tree = AnimationTree.new(); tree.tree_root = bt; m.add_child(tree); tree.anim_player = tree.get_path_to(anim); tree.active = true
-
-func _an(n: String) -> AnimationNodeAnimation: var a := AnimationNodeAnimation.new(); a.animation = n; return a
-func _filter(n: AnimationNode) -> void:
-	n.filter_enabled = true; var base := str(anim.get_node(anim.root_node).get_path_to(skel))
-	for b in UP: n.set_filter_path(NodePath(base + ":" + b), true)
+	var g := make_gun(id); g.scale = Vector3.ONE * .68; gun.add_child(g); muzzle = g.get_node("Muzzle")
 
 func shot(n: String, sp := 1.0) -> void:
-	tree.set("parameters/%s_t/scale" % n, sp); tree.set("parameters/%s/request" % n, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	acts[n] = [0.0, LEN[n] / maxf(.1, sp)]
 	if n.begins_with("melee"): gun.visible = false; blade.visible = true
 	elif n in ["shoot", "reload"]: gun.visible = true; blade.visible = false
 
-func drive(local_v: Vector2, aiming: bool, dt: float) -> void:
-	bp = bp.lerp(local_v.limit_length(1), minf(1, dt * 12)); aim = move_toward(aim, 1.0 if aiming else 0.0, dt * 6)
-	tree.set("parameters/loco/blend_position", bp); tree.set("parameters/aim/blend_amount", aim)
+func _u(n: String) -> float: return clampf(acts[n][0] / acts[n][1], 0, 1) if acts.has(n) else -1.0
+static func _bell(u: float) -> float: return sin(PI * clampf(u, 0, 1)) if u >= 0 else 0.0
+static func _mix(a: Dictionary, b: Dictionary, k: float) -> void:
+	for n in b: a[n] = a.get(n, Vector3.ZERO).lerp(b[n], k)
 
-func tint(c: Color) -> void: over.albedo_color = c
+const IDLE := { chest = Vector3(3, 0, 0), head = Vector3(-2, 0, 0), "arm.l" = Vector3(-4, 0, 5), "arm.r" = Vector3(-10, 0, -6), "fore.l" = Vector3(-16, 0, 0), "fore.r" = Vector3(-28, 0, 0) }
+const AIM := { chest = Vector3(4, -14, 0), head = Vector3(-2, 14, 0), "arm.r" = Vector3(-82, 10, 0), "fore.r" = Vector3(-8, 4, 0), "hand.r" = Vector3(0, 0, 0), "arm.l" = Vector3(-72, -38, 0), "fore.l" = Vector3(-30, -14, 0), "hand.l" = Vector3(-10, 0, 0) }
+
+func drive(v: Vector2, aiming: bool, dt: float) -> void:
+	bp = bp.lerp(v.limit_length(1.3), minf(1, dt * 12)); aim = move_toward(aim, 1.0 if aiming else 0.0, dt * 6); breath += dt; var sp := minf(1, bp.length()); ph = wrapf(ph + dt * (5.5 + 6.0 * sp) * (1.0 if bp.y > -.2 else -1.0), 0, TAU)
+	var p := IDLE.duplicate(); p.chest += Vector3(sin(breath * 1.7) * 1.2, 0, 0); var fw := clampf(absf(bp.y), 0, 1); var sd := clampf(bp.x, -1, 1); var y := 0.0
+	for s in [1, -1]: # passada: balanço, joelho e pé, com fase oposta
+		var k := ".l" if s > 0 else ".r"; var a := ph + (0.0 if s > 0 else PI); var sw := sin(a); var up := maxf(0, cos(a))
+		p["leg" + k] = Vector3((-sw * 40 * fw - 10 * sp), 0, sw * 24 * sd - s * 2.0); p["shin" + k] = Vector3((up * 74 + 10) * sp * maxf(.55, fw), 0, 0); p["foot" + k] = Vector3((sw * 16) * fw - 4 * sp, 0, 0)
+		if aim < 1: p["arm" + k] += Vector3(sw * 34 * fw * sp, 0, 0); p["fore" + k] += Vector3(-34 * sp, 0, 0)
+	y = -absf(sin(ph)) * .035 * sp - .012 * sp; p.chest += Vector3(11 * bp.y * sp, sin(ph) * 7 * fw * sp, -5 * sd); p.head += Vector3(-7 * bp.y * sp, 0, 0); p.hips = Vector3(4 * bp.y * sp, -sin(ph) * 6 * fw * sp, -3 * sd); p.coat = Vector3(30 * bp.y * sp + sin(ph * 2) * 4 * sp + 2, 0, 16 * sd)
+	_mix(p, AIM, smoothstep(0, 1, aim))
+	var u := _u("shoot"); if u >= 0: var k := pow(1 - u, 2.0); p["arm.r"] += Vector3(-15 * k, 0, 0); p["hand.r"] = Vector3(-16 * k, 0, 0); p.chest += Vector3(-5 * k, 0, 0)
+	u = _u("reload"); if u >= 0: var k := _bell(u); _mix(p, { "arm.r" = Vector3(-46, 14, 0), "fore.r" = Vector3(-62, 20, 0), "hand.r" = Vector3(-22, 0, 24), "arm.l" = Vector3(-42, -30, 0), "fore.l" = Vector3(-74 - 14 * sin(u * 18), -26, 0), head = Vector3(16, 8, 0) }, minf(1, k * 1.6))
+	u = _u("cast"); if u >= 0: _mix(p, { chest = Vector3(-6, 22, 0), "arm.l" = Vector3(-96, 8, 8), "fore.l" = Vector3(-10, 0, 0), "hand.l" = Vector3(-46, 0, 0), "arm.r" = Vector3(18, 0, -22), head = Vector3(-6, -14, 0) }, minf(1, _bell(u) * 1.7))
+	for n in ["melee", "melee2"]: # preparação, corte rápido, retorno
+		u = _u(n); if u < 0: continue
+		var c := smoothstep(.16, .46, u); var s := 1.0 if n == "melee" else -1.0; var w := minf(1, minf(u * 9, (1 - u) * 4)); _mix(p, { chest = Vector3(10 * c, lerpf(-48, 46, c) * s, 0), head = Vector3(0, lerpf(34, -28, c) * s, 0), "arm.r" = Vector3(lerpf(-112, -62, c), lerpf(-58, 62, c) * s, 0), "fore.r" = Vector3(lerpf(-62, -8, c), 0, 0), "hand.r" = Vector3(lerpf(-30, 24, c), 0, 0), "arm.l" = Vector3(12, 0, 26) }, w)
+	u = _u("hit"); if u >= 0: var k := _bell(u); p.chest += Vector3(-20 * k, 14 * k, 0); p.head += Vector3(-16 * k, 0, 0)
+	u = _u("dodge"); if u >= 0: var k := minf(1, _bell(u) * 1.6); _mix(p, { chest = Vector3(40, 0, 0), head = Vector3(-26, 0, 0), hips = Vector3(14, 0, 0), "leg.l" = Vector3(-74, 0, 0), "shin.l" = Vector3(84, 0, 0), "leg.r" = Vector3(30, 0, 0), "shin.r" = Vector3(44, 0, 0), "arm.l" = Vector3(38, 0, 18), "arm.r" = Vector3(34, 0, -18), coat = Vector3(52, 0, 0) }, k); y -= .26 * k
+	u = _u("death"); var fall := 0.0
+	if u >= 0: fall = smoothstep(.1, .85, u); _mix(p, { chest = Vector3(-10, 0, 8), head = Vector3(-20, 24, 0), "leg.l" = Vector3(-28, 0, 6), "shin.l" = Vector3(46, 0, 0), "leg.r" = Vector3(-6, 0, -8), "shin.r" = Vector3(10, 0, 0), "arm.l" = Vector3(-30, 0, 58), "arm.r" = Vector3(-20, 0, -66), coat = Vector3.ZERO }, fall)
+	body.position = Vector3(0, y + .14 * fall, 0); body.rotation.x = -PI / 2 * fall; body.set_raw(p, 420.0)
+	for n in acts.keys(): acts[n][0] += dt; if acts[n][0] >= acts[n][1] and n != "death": acts.erase(n)
+	if blade.visible and not acts.has("melee") and not acts.has("melee2"): blade.visible = false; gun.visible = true
+
+func tint(c: Color) -> void: body.mat.set_shader_parameter("add_col", Vector3(c.r, c.g, c.b))
 func core_color(c: Color, e: float) -> void: core.material_override = Mats.glow(c, snappedf(e, .5)); core_light.light_color = c; core_light.light_energy = .35 * e

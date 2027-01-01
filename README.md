@@ -19,7 +19,7 @@ Dá para extrair antes, a partir do primeiro selo. Ao cair, você perde 65% do q
 ## Pastas
 - `scripts/` regras e telas: `mission.gd` (partida), `player.gd`, `foe.gd` (base das entidades), `scares.gd` (diretor de sustos), `hud.gd`, `hub.gd`
 - `shaders/` tudo que é superfície, névoa, portal e tela
-- `tools/sculpt*.py` esculpem as entidades e geram os `.glb`; `tools/gen_sfx.py` gera os sons
+- `tools/sculpt*.py` e `tools/human.py` (precisa do MakeHuman clonado em `$MAKEHUMAN`) esculpem as entidades e geram os `.glb`; `tools/gen_sfx.py` gera os sons
 - `tests/run.sh` regras + robô que joga partidas inteiras (`GODOT=/caminho/godot tests/run.sh`)
 
 ## Publicação
@@ -27,5 +27,6 @@ Cada envio testa, exporta e atualiza a branch `gh-pages` (`.github/workflows/pag
 Em *Settings → Pages*, a origem deve ser *Deploy from a branch* → `gh-pages` → `/ (root)`.
 
 ## Créditos
-Hunter, mortos, móveis e cemitério: KayKit, de Kay Lousberg (CC0). Fontes Cinzel e Rajdhani (OFL). Licenças em `assets/licenses/`.
+Mortos, móveis e cemitério: KayKit, de Kay Lousberg (CC0). Fontes Cinzel e Rajdhani (OFL). Licenças em `assets/licenses/`.
+Anatomia de base do Hunter e da Noiva: MakeHuman (CC0), de makehumancommunity/makehuman.
 Entidades esculpidas, shaders e sons: feitos para este projeto.

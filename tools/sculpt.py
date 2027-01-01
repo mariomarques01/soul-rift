@@ -53,11 +53,11 @@ class Sculpt:
         return Part(p,nr,np.c_[col,np.ones(len(p))],np.zeros((len(p),2)),t)
 
 class Part:
-    def __init__(s,p,n,c,uv,t,bone=None): s.p,s.n,s.c,s.uv,s.t,s.bone=p.astype(np.float32),n.astype(np.float32),c.astype(np.float32),uv.astype(np.float32),np.asarray(t,np.int64),bone
+    def __init__(s,p,n,c,uv,t,bone=None): s.p,s.n,s.c,s.uv,s.t,s.bone=p.astype(np.float32),n.astype(np.float32),c.astype(np.float32),uv.astype(np.float32),np.asarray(t,np.int64),bone; s.W=None; s.uv2=None
     def to(s,b): s.bone=b; return s
     def mirror(s):
         f=V(-1,1,1); q=Part(s.p*f,s.n*f,s.c.copy(),s.uv.copy(),s.t[:,::-1].copy())
-        q.bone={k.replace('.l','.r'):w for k,w in s.bone.items()} if isinstance(s.bone,dict) else s.bone.replace('.l','.r') if isinstance(s.bone,str) else [b.replace('.l','.r') for b in s.bone] if s.bone else None; return q
+        q.bone={k.replace('.l','.r'):w for k,w in s.bone.items()} if isinstance(s.bone,dict) else s.bone.replace('.l','.r') if isinstance(s.bone,str) else [b.replace('.l','.r') for b in s.bone] if s.bone else None; q.W={k.replace('.l','.r') if k.endswith('.l') else k.replace('.r','.l'):w for k,w in s.W.items()} if s.W else None; q.uv2=s.uv2; return q
 
 def grid(P,C,UV,closed=False,bone=None):
     """Folha paramétrica (nu,nv,3) -> malha. Cor com alfa 0 = tecido que rasga no shader."""
@@ -90,24 +90,28 @@ def tube(pts,r0,r1,col,n=12,m=5,bone=None,solid=1.):
         for i in range(m): a=2*np.pi*i/m; P[i,j]=c[j]+(s*np.cos(a)+u*np.sin(a))*(r0+(r1-r0)*k); C[i,j]=[*(np.array(col)*(1-.45*(1-k)**3)),solid]; UV[i,j]=[.5,k]
     return grid(P,C,UV,True,bone)
 
-def hand(w,d,s,n,size,col,claw,flare=1.,curl=1.,vox=.0055,faces=5200,sharp=1.,seed=3):
+def hand(w,d,s,n,size,col,claw,flare=1.,curl=1.,vox=.0055,faces=5200,sharp=1.,seed=3,fat=1.):
     """Mão ossuda. w=pulso, d=direção, s=lado do polegar, n=dorso."""
     w,d,s,n=V(*w),unit(V(*d)),unit(V(*s)),unit(V(*n)); pts=[]; z=size; R=[]
     for i in range(4):
         o=(i-1.5); L=[1,1.1,1.05,.86][i]; b=w+d*.115*z-s*o*.036*z*flare+n*.004*z; j1=b+(d*.125+n*.045*curl-s*o*.03*flare)*z*L; j2=j1+(d*.10-n*.03*curl-s*o*.014*flare)*z*L; t=j2+(d*.12*sharp-n*.10*curl)*z*L; R.append((b,j1,j2,t))
     b=w+d*.035*z+s*.035*z; j1=b+(d*.07+s*.075*flare-n*.005)*z; j2=j1+(d*.075+s*.035*flare-n*.02*curl)*z; R.append((b,j1,j2,j2+(d*.09*sharp-n*.05*curl)*z))
     pts=np.array([p for r in R for p in r]+[w-d*.06*z]); lo=pts.min(0)-.04*z; hi=pts.max(0)+.04*z; S=Sculpt(lo,hi,vox*z**.5,seed)
-    S.add(S.cap(w-d*.05*z,w+d*.03*z,.030*z,.034*z),.01,col)
+    S.add(S.cap(w-d*.05*z,w+d*.03*z,.030*z*fat,.034*z*fat),.01,col)
     for i,(b,j1,j2,t) in enumerate(R):
-        if i<4: S.add(S.cap(w+d*.02*z,b,.026*z,.020*z),.022*z,col) # metacarpo
-        S.add(S.cap(b,j1,.0165*z,.0125*z),.008*z,col); S.add(S.cap(j1,j2,.0135*z,.0105*z),.006*z,col)
-        for q,r in((b,.0215),(j1,.0185),(j2,.0145)): S.add(S.ell(q,(r*z,)*3),.007*z,np.array(col)*1.12)
-        m=j2+(t-j2)*.45+n*.012*z*curl; S.add(S.cap(j2,m,.0115*z,.0085*z),.004*z,claw); S.add(S.cap(m,t,.0085*z,.0012*z),.003*z,claw)
+        if i<4: S.add(S.cap(w+d*.02*z,b,.026*z*fat,.020*z*fat),.022*z,col) # metacarpo
+        S.add(S.cap(b,j1,.0165*z*fat,.0125*z*fat),.008*z,col); S.add(S.cap(j1,j2,.0135*z*fat,.0105*z*fat),.006*z,col)
+        for q,r in((b,.0215),(j1,.0185),(j2,.0145)): S.add(S.ell(q,(r*z*(1 if fat==1 else fat*.86),)*3),.007*z,np.array(col)*1.12)
+        m=j2+(t-j2)*.45+n*.012*z*curl; S.add(S.cap(j2,m,.0115*z*fat,.0085*z*fat),.004*z,claw); S.add(S.cap(m,t,.0085*z*fat,(.0012 if fat==1 else .012)*z),.003*z,claw)
     S.bump(.0009*z,.006); S.bump(.0012*z,.012,(1,1,1),True); return S.mesh(faces)
 
 def weigh(part,bones):
     """4 pesos por vértice. Nome fixo, dict de mistura por altura, ou automático pelo osso mais perto."""
     names=list(bones); N=len(part.p); J=np.zeros((N,4),np.uint8); W=np.zeros((N,4),np.float32); b=part.bone
+    if part.W is not None: # pesos prontos: osso -> vetor
+        D=np.zeros((N,len(names)),np.float32)
+        for k,w in part.W.items(): D[:,names.index(k)]+=w
+        o=np.argsort(-D,1)[:,:4]; J[:]=o; W[:]=np.take_along_axis(D,o,1); W/=W.sum(1,keepdims=True)+1e-9; return J,W
     if isinstance(b,str): J[:,0]=names.index(b); W[:,0]=1; return J,W
     if isinstance(b,dict): # {"raiz":(v0,v1), ...}: mistura ao longo de UV.y
         ks=list(b); k=np.clip(part.uv[:,1],0,1); J[:,0]=names.index(ks[0]); J[:,1]=names.index(ks[1]); W[:,1]=np.clip(k*b[ks[1]],0,1); W[:,0]=1-W[:,1]; return J,W
@@ -119,11 +123,11 @@ def weigh(part,bones):
 
 def export(path,parts,bones):
     """bones: nome -> (pai, cabeça, ponta). Ossos sem rotação de repouso: fácil de posar no jogo."""
-    P,N,C,U,T,J,W=[],[],[],[],[],[],[]; o=0
-    for q in parts: j,w=weigh(q,bones); P.append(q.p);N.append(q.n);C.append(q.c);U.append(q.uv);T.append(q.t+o);J.append(j);W.append(w);o+=len(q.p)
-    P,N,C,U,T,J,W=map(np.concatenate,(P,N,C,U,T,J,W)); N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-9; C=(np.clip(C,0,1)*65535).astype('<u2'); names=list(bones); ib=[]
+    P,N,C,U,T,J,W,U2=[],[],[],[],[],[],[],[]; o=0
+    for q in parts: j,w=weigh(q,bones); P.append(q.p);N.append(q.n);C.append(q.c);U.append(q.uv);T.append(q.t+o);J.append(j);W.append(w);U2.append(q.uv2 if q.uv2 is not None else np.c_[-1.01-np.abs(q.uv[:,0])*.35,q.uv[:,1]*.5]);o+=len(q.p)
+    P,N,C,U,T,J,W,U2=map(np.concatenate,(P,N,C,U,T,J,W,U2)); N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-9; C=(np.clip(C,0,1)*65535).astype('<u2'); names=list(bones); ib=[]
     for n in names: m=np.eye(4,dtype='<f4'); m[3,:3]=-V(*bones[n][1]); ib.append(m)
-    arr=[(P.astype('<f4'),5126,'VEC3',34962),(N.astype('<f4'),5126,'VEC3',34962),(C,5123,'VEC4',34962),(U.astype('<f4'),5126,'VEC2',34962),(J.astype('u1'),5121,'VEC4',34962),(W.astype('<f4'),5126,'VEC4',34962),(T.astype('<u4').reshape(-1),5125,'SCALAR',34963),(np.array(ib,'<f4').reshape(-1,16),5126,'MAT4',None)]
+    arr=[(P.astype('<f4'),5126,'VEC3',34962),(N.astype('<f4'),5126,'VEC3',34962),(C,5123,'VEC4',34962),(U.astype('<f4'),5126,'VEC2',34962),(J.astype('u1'),5121,'VEC4',34962),(W.astype('<f4'),5126,'VEC4',34962),(T.astype('<u4').reshape(-1),5125,'SCALAR',34963),(np.array(ib,'<f4').reshape(-1,16),5126,'MAT4',None),(U2.astype('<f4'),5126,'VEC2',34962)]
     buf=b'';bv=[];ac=[]
     for a,ct,ty,tg in arr:
         b=a.tobytes(); v={'buffer':0,'byteOffset':len(buf),'byteLength':len(b)}; 
@@ -135,7 +139,7 @@ def export(path,parts,bones):
     nodes=[{'name':n,'translation':[float(x) for x in V(*bones[n][1])-(V(*bones[bones[n][0]][1]) if bones[n][0] else 0)],'children':[i for i,m in enumerate(names) if bones[m][0]==n]} for n in names]
     for n in nodes: 
         if not n['children']: del n['children']
-    k=len(names); nodes.append({'name':'Body','mesh':0,'skin':0}); at=dict(POSITION=0,NORMAL=1,COLOR_0=2,TEXCOORD_0=3,JOINTS_0=4,WEIGHTS_0=5)
+    k=len(names); nodes.append({'name':'Body','mesh':0,'skin':0}); at=dict(POSITION=0,NORMAL=1,COLOR_0=2,TEXCOORD_0=3,JOINTS_0=4,WEIGHTS_0=5,TEXCOORD_1=8)
     j={'asset':{'version':'2.0'},'scene':0,'scenes':[{'nodes':[0,k]}],'nodes':nodes,'meshes':[{'name':'Body','primitives':[{'attributes':at,'indices':6}]}],'skins':[{'joints':list(range(k)),'inverseBindMatrices':7,'skeleton':0}],'buffers':[{'byteLength':len(buf)}],'bufferViews':bv,'accessors':ac}
     h=json.dumps(j,separators=(',',':')).encode(); h+=b' '*(-len(h)%4); open(path,'wb').write(struct.pack('<III',0x46546C67,2,28+len(h)+len(buf))+struct.pack('<II',len(h),0x4E4F534A)+h+struct.pack('<II',len(buf),0x4E4942)+buf)
     print(path.split('/')[-1],len(P),'vért.',len(T),'tri.',round((len(buf)+len(h))/1e6,2),'MB')

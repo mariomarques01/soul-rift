@@ -54,8 +54,8 @@ func ghost(kind: String, pos: Vector3, pose: String, look := true) -> SpectreMod
 	if kind == "observer":
 		s = SpectreModel.make("observer", { rim_col = Observer.PURPLE, rim = 1.15, gain = .62, fade_h = .85 }); s.attach("head", Mats.sphere(.186, Mats.shader("eye"), Vector3(0, .285, .045), null))
 	else:
-		s = SpectreModel.make("bride", { rim_col = Bride.PALE, rim = .5, fade_h = .45, lace = 1.0, rough = .5 }); s.scale = Vector3.ONE * 1.13
-		for x in [-1, 1]: s.attach("head", Mats.sphere(.0125, Mats.glow(Color(.85, .93, 1), 2.6), Vector3(.0305 * x, .191, .071), null))
+		s = SpectreModel.make("bride", { rim_col = Bride.PALE, rim = .5, fade_h = .45, lace = 1.0, rough = .88 }); s.scale = Vector3.ONE * 1.13
+		for x in [-1, 1]: s.attach("head", Mats.sphere(.0168, Mats.glow(Color(.85, .93, 1), 2.0), Vector3(.0367 * x, .1299, .1132), null))
 	m.add_child(s); s.global_position = pos; s.set_pose(P[pose], 400)
 	if look: var d := m.player.cam.global_position - pos; s.rotation.y = atan2(d.x, d.z)
 	return s

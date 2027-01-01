@@ -11,17 +11,29 @@ uniform float dissolve = 0.0;
 uniform float heat = 0.0;
 uniform float fade_h = 0.9;
 uniform float wind = 1.0;
+uniform vec3 add_col = vec3(0.0);
 uniform float lace = 0.0;
 uniform float rough = 0.62;
 uniform float near_fade = 1.0;
+// pele pintada (UV2 >= 0), trama de tecido (UV2.x < -1) e mechas de cabelo (COLOR.a = .5)
+uniform sampler2D skin_tex : source_color, filter_linear_mipmap_anisotropic, hint_default_white;
+uniform sampler2D skin_n : filter_linear_mipmap_anisotropic, hint_normal;
+uniform sampler2D fabric_n : filter_linear_mipmap, repeat_enable, hint_normal;
+uniform float use_tex = 0.0;
+uniform float weave = 0.0;
 varying vec3 lp;
 varying float cloth;
+varying float hair;
+vec3 bent(vec3 n, vec3 p, vec2 uv, vec3 m, float k){ // relevo sem tangentes
+	vec3 a = dFdx(p), b = dFdy(p); vec2 ua = dFdx(uv), ub = dFdy(uv); vec3 q = cross(b, n), r = cross(n, a);
+	vec3 t = q * ua.x + r * ub.x, u = q * ua.y + r * ub.y; float s = inversesqrt(max(max(dot(t, t), dot(u, u)), 1e-20));
+	m = m * 2.0 - 1.0; return normalize(n * max(m.z, 0.2) + (t * m.x + u * m.y) * s * k * (dot(cross(a, b), n) < 0.0 ? -1.0 : 1.0)); }
 float h31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
 	return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
 	mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
 void vertex(){
-	cloth = 1.0 - COLOR.a; float k = cloth * UV.y * UV.y * wind;
+	hair = COLOR.a > 0.25 && COLOR.a < 0.75 ? 1.0 : 0.0; cloth = COLOR.a < 0.25 ? 1.0 : 0.0; float k = cloth * UV.y * UV.y * wind;
 	vec3 q = VERTEX * 2.4; float t = TIME * 1.7;
 	VERTEX += vec3(sin(t + q.y * 1.7 + q.z), 0.5 * sin(t * 1.3 + q.x * 2.0 + q.z), cos(t * 0.9 + q.y * 1.4 + q.x)) * 0.085 * k;
 	lp = VERTEX;
@@ -36,13 +48,22 @@ void fragment(){
 		if (nn < cut) discard;
 		if (lace > 0.5) { vec2 g = fract(UV * vec2(5.0, 22.0)) - 0.5; if (length(g) < 0.20 * step(0.35, UV.y) * step(0.45, noise(lp * 7.0))) discard; }
 	}
-	float mistf = smoothstep(0.0, fade_h, lp.y + 0.10 * sin(TIME + lp.x * 6.0)); 
+	vec3 base = COLOR.rgb; float rg = mix(rough, 0.9, cloth), sp = mix(0.4, 0.15, cloth); float skinf = 0.0;
+	if (hair > 0.5) { // fios: cada coluna tem comprimento e tom próprios
+		float c = UV.x * 26.0, id = floor(c), f = abs(fract(c) - 0.5) * 2.0, h = h31(vec3(id, 3.1, 7.7)), e = abs(fract(UV.x) - 0.5) * 2.0;
+		if (UV.y > 0.50 + 0.50 * h || UV.y < 0.16 * h31(vec3(id, 9.0, 1.3)) || f > mix(1.15, 0.45, UV.y) || e > 1.02 - 0.5 * UV.y * h) discard;
+		base *= 0.62 + 0.75 * h; rg = 0.46; sp = 0.35; n = normalize(n + 0.35 * (h - 0.5) * normalize(cross(n, VIEW) + 1e-4)); NORMAL = n;
+	} else if (use_tex > 0.5) {
+		if (UV2.x >= 0.0) { vec4 tx = texture(skin_tex, UV2); base *= tx.rgb; rg = tx.a; sp = 0.42; skinf = step(0.2, tx.a); n = bent(n, VERTEX, UV2, texture(skin_n, UV2).rgb, 1.0); NORMAL = n; }
+		else if (UV2.x < -1.0 && weave > 0.0) { vec3 m = texture(fabric_n, UV2).rgb; base *= 0.80 + 0.40 * m.x; n = bent(n, VERTEX, UV2, m, weave); NORMAL = n; }
+	}
+	float mistf = fade_h < 0.01 ? 1.0 : smoothstep(0.0, fade_h, lp.y + 0.10 * sin(TIME + lp.x * 6.0)); 
 	float nf = mix(1.0, smoothstep(0.9, 2.6, length(VERTEX)) * 0.9 + 0.1, near_fade); if (min(alpha * nf, mistf * 1.15) < ign) discard;
 	float d = noise(lp * 7.0) * 0.7 + noise(lp * 19.0) * 0.3; if (d < dissolve) discard;
 	float fr = pow(1.0 - abs(dot(n, VIEW)), mix(3.0, 4.5, cloth)) * mix(1.0, 0.55, cloth); vec3 rc = mix(rim_col, vec3(1.0, 0.10, 0.07), heat); rc = mix(rc, vec3(0.3, 1.0, 0.5), weak * (0.6 + 0.4 * sin(TIME * 9.0)));
-	ALBEDO = COLOR.rgb * gain; ROUGHNESS = mix(rough, 0.9, cloth); SPECULAR = mix(0.4, 0.15, cloth);
-	BACKLIGHT = COLOR.rgb * cloth * 0.5;
+	ALBEDO = base * gain; ROUGHNESS = rg; SPECULAR = sp; fr *= 1.0 - 0.6 * skinf;
+	BACKLIGHT = base * cloth * 0.5 + vec3(0.16, 0.035, 0.02) * skinf;
 	vec3 em = rc * fr * rim * (0.55 + 0.45 * noise(lp * 5.0 - vec3(0.0, TIME * 1.4, 0.0))) + rc * rim * 0.5 * (1.0 - mistf) + rc * 0.10 * weak;
 	em += rc * 3.0 * smoothstep(dissolve + 0.10, dissolve, d) * step(0.001, dissolve);
-	EMISSION = em + vec3(1.0) * flash * 0.55;
+	EMISSION = em + vec3(1.0) * flash * 0.55 + add_col;
 }

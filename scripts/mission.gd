@@ -101,7 +101,7 @@ func _populate() -> void:
 
 func _make_seal(k: Vector2i) -> void:
 	var n: Node3D = mansion.rooms[k].node; var s := Node3D.new(); n.add_child(s); var stone := Mats.room(3, Color(.13, .11, .17), Color(.2, .17, .26)); Mats.cyl(.95, .7, .35, stone, Vector3(0, .17, 0), s); Mats.collider(Vector3(1.3, .9, 1.3), Vector3(0, .45, 0), s)
-	var o := PrismMesh.new(); o.size = Vector3(.7, 1.1, .7); var cr := Node3D.new(); cr.position.y = 1.35; s.add_child(cr); var m := StandardMaterial3D.new(); m.albedo_color = Color(.5, .03, .06); m.emission_enabled = true; m.emission = Color(.6, .0, .03); m.emission_energy_multiplier = .22; m.roughness = .15; m.metallic_specular = 1.0; Mats.mesh(o, m, Vector3(0, .5, 0), cr); Mats.mesh(o, m, Vector3(0, -.5, 0), cr).rotation.x = PI
+	var o := PrismMesh.new(); o.size = Vector3(.7, 1.1, .7); var cr := Node3D.new(); cr.position.y = 1.35; s.add_child(cr); var m := StandardMaterial3D.new(); m.albedo_color = Color(.13, .012, .02); m.emission_enabled = true; m.emission = Color(.6, .0, .03); m.emission_energy_multiplier = .30; m.roughness = .15; m.metallic_specular = 1.0; Mats.mesh(o, m, Vector3(0, .5, 0), cr); Mats.mesh(o, m, Vector3(0, -.5, 0), cr).rotation.x = PI
 	var l := Mats.omni(Game.COL.evil, 2.2, 6.5, Vector3(0, 1.8, 0), s); var g := Mats.mesh(Mats.plane(), Mats.shader("ring", { mode = 1, color = Game.COL.evil, prog = .0, power = .5 }), Vector3(0, .07, 0), s); g.scale = Vector3(2.2, 1, 2.2); s.set_meta("crystal", cr); mansion.rooms[k].role = "seal"; mansion.rooms[k].seal = s
 	add_inter(n.position, 2.6, "QUEBRAR SELO", _break_seal.bind(k, s, l), .9, s)
 
