@@ -1,0 +1,120 @@
+extends Node
+## Efeitos reaproveitados (pool): faíscas, ondas, brilhos, clarões, números, rastros.
+
+var root: Node3D
+var sparks: Array[CPUParticles3D] = []
+var rings: Array[MeshInstance3D] = []
+var lights: Array[OmniLight3D] = []
+var labels: Array[Label3D] = []
+var beams: Array[MeshInstance3D] = []
+var idx := { s = 0, r = 0, l = 0, t = 0, b = 0 }
+var tw := {}
+var shake := 0.0
+var hitstop := 0.0
+
+## Chamado por cada fase: recria o pool dentro dela, para morrer junto.
+func attach(parent: Node3D) -> void:
+	root = Node3D.new(); root.name = "Fx"; parent.add_child(root)
+	sparks.clear(); rings.clear(); lights.clear(); labels.clear(); beams.clear(); tw.clear(); shake = 0; hitstop = 0; Engine.time_scale = 1.0
+	var pm := QuadMesh.new(); pm.size = Vector2(0.16, 0.16)
+	var mt := Mats.shader("ring", { mode = 3, color = Color.WHITE, power = 2.0 })
+	for i in 20:
+		var p := CPUParticles3D.new(); p.mesh = pm; p.emitting = false; p.one_shot = true; p.explosiveness = 0.95; p.amount = 18; p.lifetime = 0.55
+		p.direction = Vector3.UP; p.spread = 180; p.gravity = Vector3(0, -3, 0); p.initial_velocity_min = 2; p.initial_velocity_max = 7; p.damping_min = 3; p.damping_max = 6
+		var c := Curve.new(); c.add_point(Vector2(0, 1)); c.add_point(Vector2(1, 0)); p.scale_amount_curve = c; p.scale_amount_min = 0.6; p.scale_amount_max = 1.5
+		var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.billboard_keep_scale = true; m.albedo_texture = _dot(); m.vertex_color_use_as_albedo = true; p.material_override = m
+		root.add_child(p); sparks.append(p)
+	for i in 16:
+		var r := Mats.mesh(Mats.plane(), mt.duplicate(), Vector3.ZERO, root); r.visible = false; r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; rings.append(r)
+	for i in 4:
+		var l := Mats.omni(Color.WHITE, 0, 6, Vector3.ZERO, root); l.visible = false; lights.append(l)
+	for i in 14:
+		var t := Label3D.new(); t.font = load("res://assets/fonts/Rajdhani-Bold.ttf"); t.font_size = 64; t.outline_size = 14; t.pixel_size = 0.005; t.billboard = BaseMaterial3D.BILLBOARD_ENABLED; t.no_depth_test = true; t.visible = false; root.add_child(t); labels.append(t)
+	var bm := BoxMesh.new(); bm.size = Vector3(1, 1, 1)
+	for i in 16:
+		var b := Mats.mesh(bm, StandardMaterial3D.new(), Vector3.ZERO, root); var m: StandardMaterial3D = b.material_override
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; b.visible = false; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; beams.append(b)
+
+static var _dt: GradientTexture2D
+func _dot() -> GradientTexture2D:
+	if _dt == null:
+		var g := Gradient.new(); g.set_color(0, Color.WHITE); g.set_color(1, Color(1, 1, 1, 0)); _dt = GradientTexture2D.new(); _dt.gradient = g; _dt.width = 32; _dt.height = 32
+		_dt.fill = GradientTexture2D.FILL_RADIAL; _dt.fill_from = Vector2(0.5, 0.5); _dt.fill_to = Vector2(0.5, 0)
+	return _dt
+
+func ok() -> bool: return is_instance_valid(root) and root.is_inside_tree()
+
+func _tween(o: Node) -> Tween:
+	if tw.has(o) and tw[o] and tw[o].is_valid(): tw[o].kill()
+	var t := o.create_tween(); tw[o] = t; return t
+
+func _next(k: String, a: Array):
+	idx[k] = (idx[k] + 1) % a.size(); return a[idx[k]]
+
+func spark(pos: Vector3, c: Color, size := 1.0, up := 0.0) -> void:
+	if not ok(): return
+	var p: CPUParticles3D = _next("s", sparks); p.global_position = pos; p.color = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2); p.initial_velocity_min = 1.5 * size; p.initial_velocity_max = 7.0 * size; p.gravity = Vector3(0, -3.0 + up * 8.0, 0)
+	p.reset_physics_interpolation(); p.restart(); p.emitting = true
+
+func ring(pos: Vector3, c: Color, radius: float, dur := 0.5, power := 1.0) -> void:
+	if not ok(): return
+	var r: MeshInstance3D = _next("r", rings); var m: ShaderMaterial = r.material_override
+	_ring_set(r, pos, radius, 0, c, power); m.set_shader_parameter("prog", 0.02)
+	var t := _tween(r); t.set_parallel(); t.tween_method(func(v): m.set_shader_parameter("prog", v), 0.02, 1.0, dur).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	t.tween_method(func(v): m.set_shader_parameter("power", v), power, 0.0, dur).set_ease(Tween.EASE_IN)
+	t.chain().tween_callback(r.hide)
+
+## Aviso de ataque no chão. Enche até o momento do golpe.
+func warn(pos: Vector3, radius: float, dur: float, c := Color("ff3d3d"), ang := 0.0, yaw := 0.0) -> void:
+	if not ok(): return
+	var r: MeshInstance3D = _next("r", rings); var m: ShaderMaterial = r.material_override
+	_ring_set(r, pos, radius, 2 if ang > 0 else 1, c, 1.0); r.rotation.y = yaw; m.set_shader_parameter("half_ang", ang)
+	var t := _tween(r); t.tween_method(func(v): m.set_shader_parameter("prog", v), 0.0, 1.0, dur); t.tween_method(func(v): m.set_shader_parameter("power", v), 2.5, 0.0, 0.18); t.tween_callback(r.hide)
+
+func _ring_set(r: MeshInstance3D, pos: Vector3, radius: float, mode: int, c: Color, power: float) -> void:
+	r.rotation = Vector3.ZERO; r.global_position = Vector3(pos.x, pos.y + 0.06 + 0.004 * idx.r, pos.z); r.scale = Vector3(radius, 1, radius); r.visible = true; r.reset_physics_interpolation()
+	var m: ShaderMaterial = r.material_override; m.set_shader_parameter("mode", mode); m.set_shader_parameter("color", c); m.set_shader_parameter("power", power)
+
+func flash(pos: Vector3, c: Color, e := 4.0, r := 6.0, dur := 0.15) -> void:
+	if not ok(): return
+	var l: OmniLight3D = _next("l", lights); l.global_position = pos; l.reset_physics_interpolation(); l.light_color = c; l.omni_range = r; l.light_energy = e; l.visible = true
+	var t := _tween(l); t.tween_property(l, "light_energy", 0.0, dur); t.tween_callback(l.hide)
+
+func number(pos: Vector3, txt: String, c: Color, size := 1.0) -> void:
+	if not ok(): return
+	var l: Label3D = _next("t", labels); l.text = txt; l.modulate = c; l.outline_modulate = Color(0, 0, 0, 0.8); l.global_position = pos + Vector3(randf_range(-.3, .3), randf_range(0, .3), 0); var cm := get_viewport().get_camera_3d(); if cm: size *= clampf(cm.global_position.distance_to(pos) / 6.0, .8, 3.0)
+	l.scale = Vector3.ONE * size * 1.5; l.visible = true; l.reset_physics_interpolation()
+	var t := _tween(l); t.set_parallel(); t.tween_property(l, "scale", Vector3.ONE * size, 0.12); t.tween_property(l, "position:y", l.position.y + 0.9, 0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	t.tween_property(l, "modulate:a", 0.0, 0.3).set_delay(0.4); t.tween_property(l, "outline_modulate:a", 0.0, 0.3).set_delay(0.4); t.chain().tween_callback(l.hide)
+
+func beam(a: Vector3, b: Vector3, c: Color, w := 0.06, dur := 0.09) -> void:
+	if not ok() or a.distance_to(b) < 0.2: return
+	var m: MeshInstance3D = _next("b", beams); var mt: StandardMaterial3D = m.material_override; mt.albedo_color = Color(c.r * 1.8, c.g * 1.8, c.b * 1.8, 1)
+	m.visible = true; m.global_position = (a + b) * 0.5; var d := (b - a).normalized(); m.look_at(b, Vector3.RIGHT if absf(d.y) > 0.98 else Vector3.UP); m.scale = Vector3(w, w, a.distance_to(b)); m.reset_physics_interpolation()
+	var t := _tween(m); t.set_parallel(); t.tween_property(m, "scale:x", 0.005, dur); t.tween_property(m, "scale:y", 0.005, dur); t.tween_property(mt, "albedo_color:a", 0.0, dur); t.chain().tween_callback(m.hide)
+
+## Cópia congelada da silhueta, que some. Usada no rastro do Observador.
+var _after := 0
+func afterimage(src: SpectreModel, c: Color, dur: float) -> void:
+	if not ok() or _after > 5: return
+	var mi: MeshInstance3D = src.skel.find_children("*", "MeshInstance3D", true, false)[0] if src.skel.find_children("*", "MeshInstance3D", true, false) else src.find_children("*", "MeshInstance3D", true, false)[0]
+	var m := mi.bake_mesh_from_current_skeleton_pose(); if m == null: return
+	var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mt.albedo_color = Color(c, .22); mt.no_depth_test = false
+	var g := Mats.mesh(m, mt, Vector3.ZERO, root); g.global_transform = mi.global_transform; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _after += 1; g.tree_exited.connect(func(): _after -= 1)
+	var t := g.create_tween(); t.tween_property(mt, "albedo_color:a", 0.0, dur); t.tween_callback(g.queue_free)
+
+## Anéis de som do grito, viajando para a frente.
+func sound_ring(p: Vector3, dir: Vector3, delay: float) -> void:
+	if not ok(): return
+	var m := Mats.shader("ring", { mode = 0, color = Color(.75, .88, 1), prog = .9, power = .0 }); var g := Mats.mesh(Mats.quad(), m, Vector3.ZERO, root); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.global_position = p + dir * .4; g.look_at(p + dir * 3); g.scale = Vector3.ONE * .15
+	var t := g.create_tween().set_parallel(); t.tween_method(func(v): m.set_shader_parameter("power", v), 1.1, 0.0, .6).set_delay(delay); t.tween_property(g, "position", g.position + dir * 7, .6).set_delay(delay); t.tween_property(g, "scale", Vector3.ONE * 3.2, .6).set_delay(delay); t.chain().tween_callback(g.queue_free)
+
+func kick(v: float) -> void: if Game.opt.shake: shake = minf(1.0, maxf(shake, v))
+func stop(d: float) -> void: hitstop = maxf(hitstop, d); Engine.time_scale = 0.08
+
+func _process(dt: float) -> void:
+	shake = move_toward(shake, 0.0, dt * 2.6 / maxf(Engine.time_scale, 0.05))
+	if hitstop > 0.0:
+		hitstop -= dt / maxf(Engine.time_scale, 0.01)
+		if hitstop <= 0.0: Engine.time_scale = 1.0

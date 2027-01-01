@@ -1,0 +1,320 @@
+class_name Mission extends Node3D
+## Uma partida: explorar, quebrar selos, fenda opcional, O Coveiro e extração.
+
+signal finished(r: Dictionary)
+
+const LORE := [
+	"Diário de Ilsa: \"Ligamos o Projeto Eclipse às 3h03. Às 3h04 alguém bateu do lado de dentro.\"",
+	"Rádio da equipe: \"Aqui é o Tomás. Se ouvirem minha voz pedindo ajuda... não sou eu.\"",
+	"Carta da noiva: \"Ele prometeu voltar. Voltou. Mas não era mais ele quem usava o rosto.\"",
+	"Bilhete do coveiro: \"Cavei doze covas para doze mortos. De manhã havia treze.\"",
+	"Relatório Eclipse: \"O Soul Core funciona. O hospedeiro relata fome. A fome não é dele.\"",
+	"Parede, escrito com a unha: \"O VAZIO NÃO ABRE PORTAS. ELE É A PORTA.\"",
+]
+const MODS := {
+	hunger = ["FOME", "Seu dano sobe 40%, mas a corrupção cresce sozinha."],
+	shatter = ["TEMPO PARTIDO", "Entidades mais lentas. Seus poderes voltam mais rápido."],
+	echo = ["ECO", "Entidades mais rápidas. Você esquiva mais longe e ganha mais."],
+}
+var player: Player
+var hud: Hud
+var mansion: Mansion
+var we: WorldEnvironment
+var envs := {}
+var stage := "mansion"
+var rift_root: Node3D
+var grave_root: Node3D
+var floaters := []
+var loot := { credits = 0, essence = 0 }
+var caps := { observer = 0, bride = 0, gravedigger = 0 }
+var unlocked: Array = []
+var broken := 0
+var objective := ""
+var inter: Array = []      # { pos, r, text, cb, hold, node }
+var cur: Dictionary = {}
+var hold := 0.0
+var room := Vector2i(1, 2)
+var explored := {}
+var wave: Array = []       # grupos ainda por vir
+var wave_alive := 0
+var wave_done := Callable()
+var wave_t := 0.0
+var fighting := false
+var boss: Gravedigger
+var orbs: Array = []
+var pickups: Array = []
+var shocks: Array = []
+var erupts: Array = []
+var mod := ""
+var over := false
+var beacon_on := false
+var portal_cell := Vector2i(-1, -1)
+var dodge_msg := 0.0
+var ambush := Vector2i(-1, -1)
+var tips := {}
+var time := 0.0
+var switching := false
+var scares: Scares
+var first_run := false
+var fixed_seed := 0
+const RIFT_AT := Vector3(0, 0, 400)
+const GRAVE_AT := Vector3(400, 0, 0)
+
+func _ready() -> void:
+	first_run = Game.runs == 0
+	we = WorldEnvironment.new(); add_child(we); for k in ["mansion", "rift", "grave"]: envs[k] = Mats.environment(k)
+	we.environment = envs.mansion; Fx.attach(self)
+	mansion = Mansion.new(); add_child(mansion); mansion.generate(fixed_seed if fixed_seed else randi())
+	player = Player.new(); player.mission = self; add_child(player); player.snap(mansion.center(mansion.start) + Vector3(0, 0, 3.6), 0); player.died.connect(_on_dead); player.event.connect(_on_event)
+	hud = Hud.new(); hud.player = player; hud.mission = self; var cl := CanvasLayer.new(); add_child(cl); cl.add_child(hud)
+	scares = Scares.new(); scares.m = self; add_child(scares); _populate(); scares.make_mirror(mansion.extras.pick_random()); mansion.cull(room); explored[room] = true; _goal(); Sfx.music("loop_mansion")
+	hud.title("MANSÃO VESPER", "Ameaça %d" % Game.threat); Game.runs += 1
+	if first_run: later(3.5, func(): hud.toast("Arraste à esquerda para andar e à direita para olhar." if hud.touch else "WASD anda, mouse olha, clique atira."))
+
+func later(t: float, f: Callable) -> void:
+	get_tree().create_timer(t, false).timeout.connect(func(): if is_instance_valid(self) and not over: f.call())
+
+func add_inter(pos: Vector3, r: float, text: String, cb: Callable, hold_t := 0.0, node: Node3D = null) -> Dictionary:
+	var d := { pos = pos, r = r, text = text, cb = cb, hold = hold_t, node = node }; inter.append(d); return d
+
+func _populate() -> void:
+	for k in mansion.seals: _make_seal(k)
+	var ex := mansion.extras.duplicate(); ex.shuffle(); var c := Mansion.S
+	for i in ex.size():
+		var k: Vector2i = ex[i]; var n: Node3D = mansion.rooms[k].node
+		if i == 0 or i == 2: # baú
+			var ch := Mats.prop("chest_gold", n, Vector3(0, 0, -1), 0, .9, true, Color(.9, .85, .8)); Mats.omni(Game.COL.gold, .9, 3.5, Vector3(0, 1.1, -.4), n); var d := {}
+			d.merge(add_inter(n.position + Vector3(0, 0, -1), 2.4, "ABRIR BAÚ", _open_chest.bind(ch), .7, ch))
+		if i == 1 or i == 3: # santuário
+			var sh := Mats.prop("shrine_candles", n, Vector3(0, 0, -1), 0, 1.2, true); var l := Mats.omni(Game.COL.soul, 1.6, 5, Vector3(0, 1.8, 0), n); add_inter(n.position + Vector3(0, 0, -1), 2.5, "PURIFICAR", _purify.bind(l), 1.2, sh)
+	if ex.size() > 1: ambush = ex[1]
+	var spots := mansion.rooms.keys(); spots.erase(mansion.start); spots.shuffle(); var have := []
+	for i in LORE.size(): if not i in Game.notes: have.append(i)
+	have.shuffle()
+	for i in mini(2, have.size()):
+		var n: Node3D = mansion.rooms[spots[i]].node; var p := Vector3(2.4, 0, 2.6); var h := Node3D.new(); h.position = p; n.add_child(h); Mats.box(Vector3(.34, .02, .46), Mats.glow(Color(.85, .8, .62), 1), Vector3(0, 1.1, 0), h).rotation = Vector3(.9, .3, 0); Mats.cyl(.03, .12, 1, Mats.solid(Color(.1, .07, .05)), Vector3(0, .5, 0), h); Mats.omni(Color(1, .85, .5), .6, 2.4, Vector3(0, 1.5, .3), h)
+		add_inter(n.position + p, 2.0, "LER", _read.bind(have[i], h), 0, h)
+	var s: Node3D = mansion.rooms[mansion.start].node; var b := Node3D.new(); b.position = Vector3(0, 0, 4.9); s.add_child(b) # farol de extração
+	Mats.cyl(.5, .6, .18, Mats.solid(Color(.12, .13, .17), .3, .7), Vector3(0, .09, 0), b); Mats.cyl(.36, .36, .05, Mats.glow(Game.COL.tech, 1.6), Vector3(0, .2, 0), b)
+	add_inter(s.position + b.position, 2.2, "EXTRAIR", _leave, 2.0, b)
+	var g: Node3D = mansion.rooms[mansion.boss].node; add_inter(g.position + Vector3(0, 0, -4.4), 2.6, "ABRIR O CEMITÉRIO", _enter_grave, 1.0)
+
+func _make_seal(k: Vector2i) -> void:
+	var n: Node3D = mansion.rooms[k].node; var s := Node3D.new(); n.add_child(s); var stone := Mats.room(3, Color(.13, .11, .17), Color(.2, .17, .26)); Mats.cyl(.95, .7, .35, stone, Vector3(0, .17, 0), s); Mats.collider(Vector3(1.3, .9, 1.3), Vector3(0, .45, 0), s)
+	var o := PrismMesh.new(); o.size = Vector3(.7, 1.1, .7); var cr := Node3D.new(); cr.position.y = 1.35; s.add_child(cr); var m := StandardMaterial3D.new(); m.albedo_color = Color(.5, .03, .06); m.emission_enabled = true; m.emission = Color(.6, .0, .03); m.emission_energy_multiplier = .22; m.roughness = .15; m.metallic_specular = 1.0; Mats.mesh(o, m, Vector3(0, .5, 0), cr); Mats.mesh(o, m, Vector3(0, -.5, 0), cr).rotation.x = PI
+	var l := Mats.omni(Game.COL.evil, 2.2, 6.5, Vector3(0, 1.8, 0), s); var g := Mats.mesh(Mats.plane(), Mats.shader("ring", { mode = 1, color = Game.COL.evil, prog = .0, power = .5 }), Vector3(0, .07, 0), s); g.scale = Vector3(2.2, 1, 2.2); s.set_meta("crystal", cr); mansion.rooms[k].role = "seal"; mansion.rooms[k].seal = s
+	add_inter(n.position, 2.6, "QUEBRAR SELO", _break_seal.bind(k, s, l), .9, s)
+
+func _goal() -> void:
+	if stage == "mansion": objective = "Quebre os selos  %d/3" % broken if broken < 3 else "Siga para a Ala Norte e abra o cemitério"
+	elif stage == "rift": objective = "Sobreviva à fenda" if fighting else "Pegue o Coração da Fenda"
+	else: objective = "Derrote O Coveiro" if boss else "Entre no portal de extração"
+
+# ---- selos e combate
+func _break_seal(k: Vector2i, s: Node3D, l: OmniLight3D) -> void:
+	s.remove_meta("crystal"); mansion.lock(k, true); Sfx.play("lock"); Fx.kick(.4); hud.toast("As portas se fecharam.", Game.COL.rift); var c := mansion.center(k); var gs := [["observer"], ["observer", "bride"], ["observer", "observer", "bride"]] # por ordem de selo
+	var g: Array = gs[broken].duplicate()
+	if broken == 0 and not first_run: g.append("observer")
+	if Game.threat >= 3: g.append("bride" if broken == 2 else "observer")
+	for r in mansion.rooms[k].lights: r.light_color = Game.COL.evil
+	start_wave(g, c, 5.0, func():
+		broken += 1; mansion.lock(k, false); mansion.rooms[k].role = "done"; l.light_color = Game.COL.tech; Sfx.play("burst", .8); Sfx.play("reward", .7); Fx.ring(c, Game.COL.tech, 6, .8, 1.6); Fx.spark(c + Vector3.UP * 1.4, Game.COL.evil, 1.8); s.get_child(2).queue_free()
+		for r in mansion.rooms[k].lights: r.light_color = Game.COL.tech
+		gain(int(35 * Game.threat_loot()), 0, c + Vector3.UP * 2); beacon_on = true
+		if broken == 1: later(1.5, func(): hud.toast("Você já pode voltar ao Saguão e extrair... ou arriscar mais."))
+		if broken == 3: _open_portal(k)
+		_goal())
+
+func start_wave(types: Array, c: Vector3, r: float, done: Callable) -> void:
+	fighting = true; wave = types.duplicate(); wave_done = done; wave_alive = 0; wave_t = .6; set_meta("wc", c); set_meta("wr", r); Sfx.music("loop_mansion" if stage == "mansion" else "loop_rift", .85); _goal()
+
+func spawn(type: String, pos: Vector3, home: Vector3, r: float) -> Foe:
+	var f: Foe = Observer.new() if type == "observer" else Bride.new(); add_child(f); f.setup(self, player, pos); f.home = home; f.bounds = r; f.speed_k = (.68 if mod == "shatter" else 1.2 if mod == "echo" else 1.0) * (1.0 + .05 * (Game.threat - 1)); f.gone.connect(_foe_gone); Fx.ring(pos, f.tint, 2.2, .7); Sfx.at("portal", pos, .5, 1.6)
+	if not tips.has(type): tips[type] = true; hud.toast("%s. %s" % [Game.ENTITIES[type].name, Game.ENTITIES[type].hint], f.tint, 5.0)
+	return f
+
+func _foe_gone(f: Foe, cap: bool) -> void:
+	if f.has_meta("wave"): wave_alive -= 1
+	if not f.real: return
+	var k := Game.threat_loot() * (1.3 if stage == "rift" else 1.0)
+	if cap:
+		player.stats.caps += 1; caps[f.id] += 1; gain(int(8 * k), int(6 * k), f.center()); player.energy = player.energy_max; player.add_corruption(-8)
+		for p in Game.POWERS:
+			if Game.POWERS[p].from == f.id and Game.power_lv[p] == 0: Game.power_lv[p] = 1; unlocked.append(p); hud.unlock(p); Sfx.play("burst", .6); player.cds[p] = 0
+	elif f.id != "gravedigger":
+		player.stats.kills += 1; for i in (1 if f.id == "minion" else 3): drop(f.center(), "hp" if i == 0 else "cr", 9 if i == 0 else int(8 * k))
+
+func on_weak(_f: Foe) -> void:
+	if not tips.has("weak"): tips.weak = true; hud.toast("Enfraquecido! Segure CAPTURAR para absorver, ou destrua para se curar.", Game.COL.soul, 5)
+func gain(c: int, e: int, pos: Vector3) -> void:
+	loot.credits += c; loot.essence += e
+	if c: Fx.number(pos, "+%d cr" % c, Game.COL.gold, .9)
+	if e: Fx.number(pos + Vector3.UP * .4, "+%d essência" % e, Game.COL.soul, 1)
+func power_used(_n: String) -> void: pass
+func perfect_dodge() -> void:
+	if dodge_msg > 0: return
+	dodge_msg = .5; Fx.number(player.global_position + Vector3.UP * 2, "ESQUIVA PERFEITA", Game.COL.tech, .9); player.energy = minf(player.energy_max, player.energy + 15); Fx.stop(.09)
+func threat_behind(f: Foe) -> void: hud.warn_from(f)
+func hud_glitch(t: float) -> void: hud.glitch = t
+func spawn_minion(p: Vector3) -> void:
+	if get_tree().get_nodes_in_group("foes").size() > 7: return
+	var m := Minion.new(); add_child(m); m.setup(self, player, _in_arena(p)); m.home = GRAVE_AT; m.bounds = 17; m.gone.connect(_foe_gone); Fx.ring(m.position, Game.COL.soul, 1.6, .8)
+func _in_arena(p: Vector3) -> Vector3: var o := p - GRAVE_AT; o.y = 0; return GRAVE_AT + o.limit_length(16)
+
+# ---- objetos da missão
+func _open_chest(ch: Node3D) -> void:
+	var lid := ch.find_child("*lid*", true, false); if lid: create_tween().tween_property(lid, "rotation:x", -1.7, .5).set_trans(Tween.TRANS_BACK)
+	Sfx.play("creak", .5); Sfx.play("reward", .8); gain(int(randi_range(40, 65) * Game.threat_loot()), 2, ch.global_position + Vector3.UP * 1.5); Fx.spark(ch.global_position + Vector3.UP, Game.COL.gold, 1.5, .8)
+func _purify(l: OmniLight3D) -> void: l.visible = false; player.heal(45); player.add_corruption(-40); Sfx.play("reward", .7, .7); Fx.ring(player.global_position, Game.COL.soul, 3, .8, 1.3); Fx.number(player.global_position + Vector3.UP * 2, "PURIFICADO", Game.COL.soul)
+func _read(i: int, h: Node3D) -> void: Game.notes.append(i); Sfx.play("whisper", 1); hud.toast(LORE[i], Color(.95, .88, .7), 8); h.queue_free(); gain(0, 3, h.global_position + Vector3.UP * 1.6)
+
+func _open_portal(k: Vector2i) -> void:
+	portal_cell = k; var c := mansion.center(k); var at := c + Vector3(0, 0, -3.2); if mansion.rooms[k].doors.has(Vector2i(0, -1)): at = c + Vector3(-2.9, 0, -2.9)
+	Sfx.play("portal", 1); var p := Arenas.portal(self, at, Game.COL.rift); var ids := []; mod = MODS.keys().pick_random(); hud.toast("Uma fenda roxa se abriu: %s. %s" % MODS[mod], Game.COL.rift, 6.5); var m := mod; mod = ""
+	ids.append(add_inter(at + Vector3(0, 0, .6), 2.2, "ENTRAR NA FENDA", func(): inter.erase(ids[1]); p.queue_free(); _enter_rift(m), .6))
+	var q := c + Vector3(3, 0, 3); var g := Mats.mesh(Mats.plane(), Mats.shader("ring", { mode = 1, color = Game.COL.tech, prog = .5, power = .8 }), q + Vector3.UP * .07, self); g.scale = Vector3(1.3, 1, 1.3)
+	ids.append(add_inter(q, 1.6, "FECHAR A FENDA", func(): inter.erase(ids[0]); g.queue_free(); p.queue_free(); gain(20, 6, q + Vector3.UP * 2); player.add_corruption(-25); Sfx.play("lock"); hud.toast("Fenda fechada. A casa suspira."), 2.5))
+	ids[0].cb = func(): inter.erase(ids[1]); g.queue_free(); p.queue_free(); _enter_rift(m)
+
+func _switch(to: String, pos: Vector3, yaw: float, after: Callable) -> void:
+	switching = true; player.locked = true; player.iframe = 2.5; Sfx.play("portal", .9); hud.fade(1, .45)
+	await get_tree().create_timer(.5, false).timeout
+	if over: return
+	stage = to; mansion.visible = to == "mansion"; if rift_root: rift_root.visible = to == "rift"
+	if grave_root: grave_root.visible = to == "grave"
+	we.environment = envs[to]; for o in orbs: o.node.queue_free()
+	orbs.clear(); player.snap(pos, yaw); player.bound = { mansion = 0.0, rift = 12.6, grave = 17.6 }[to]; player.bound_c = { mansion = Vector3.ZERO, rift = RIFT_AT, grave = GRAVE_AT }[to]; player.lamp.light_energy = 5.5 if to == "mansion" else 2.5
+	after.call(); await get_tree().create_timer(.15, false).timeout
+	hud.fade(0, .6); player.locked = false; switching = false; _goal()
+
+func _enter_rift(m: String) -> void:
+	rift_root = Node3D.new(); rift_root.position = RIFT_AT; add_child(rift_root); floaters = Arenas.rift(rift_root).floaters
+	_switch("rift", RIFT_AT + Vector3(0, 0, 8), 0, func():
+		mod = m; player.dmg_k = 1.4 if m == "hunger" else 1.0; player.cd_k = 2.0 if m == "shatter" else 1.0; player.dodge_k = 1.45 if m == "echo" else 1.0; hud.title("DIMENSÃO DO CAOS", MODS[m][0]); Sfx.music("loop_rift")
+		start_wave(["observer", "observer", "bride"], RIFT_AT, 12, func(): start_wave(["bride", "observer", "bride", "observer"], RIFT_AT, 12, _rift_heart)))
+
+func _rift_heart() -> void:
+	Sfx.music("loop_rift"); var n := Node3D.new(); n.position = RIFT_AT + Vector3(0, 1.3, 0); add_child(n); Mats.sphere(.35, Mats.glow(Game.COL.rift, 3), Vector3.ZERO, n); Mats.omni(Game.COL.rift, 4, 9, Vector3.ZERO, n); Fx.ring(RIFT_AT, Game.COL.rift, 9, 1, 2); Sfx.play("reward"); _goal()
+	add_inter(RIFT_AT, 2.4, "ABSORVER CORAÇÃO", func():
+		n.queue_free(); var k := Game.threat_loot() * (1.5 if mod == "echo" else 1.0); gain(int(130 * k), int(22 * k), RIFT_AT + Vector3.UP * 2.4); player.heal(40); Fx.kick(.7); mod = ""; player.dmg_k = 1; player.cd_k = 1; player.dodge_k = 1
+		_switch("mansion", mansion.center(portal_cell) + Vector3(0, 0, 3.4), 0, func(): rift_root.queue_free(); rift_root = null; floaters = []; Sfx.music("loop_mansion"); hud.toast("O coração pulsa no seu braço. Falta O Coveiro.")), 1.0)
+
+func _enter_grave() -> void:
+	grave_root = Node3D.new(); grave_root.position = GRAVE_AT; add_child(grave_root); Arenas.grave(grave_root)
+	_switch("grave", GRAVE_AT + Vector3(0, 0, 12), 0, func():
+		Sfx.music("loop_rift", .0); boss = Gravedigger.new(); add_child(boss); boss.setup(self, player, GRAVE_AT + Vector3(0, 0, -4)); boss.spawn_t = 3.2; boss.home = GRAVE_AT; boss.bounds = 15.5; boss.gone.connect(_boss_dead)
+		boss.phase_changed.connect(func(p): hud.toast(["", "", "\"Ainda há terra para você.\"", "\"TREZE COVAS! TREZE!\""][p], Game.COL.soul))
+		later(.9, func(): Sfx.play("roar"); Fx.kick(.8); hud.title("O COVEIRO", "Guardião da décima terceira cova"); Sfx.music("loop_mansion", 1.0)))
+
+func _boss_dead(f: Foe, _c: bool) -> void:
+	boss = null; Sfx.music("loop_bunker"); caps.gravedigger += 1; for m in get_tree().get_nodes_in_group("foes"): if m is Minion: m.die(false)
+	var k := Game.threat_loot(); gain(int(240 * k), int(25 * k), f.center()); Fx.stop(.25); _goal()
+	later(3, func(): var p := GRAVE_AT + Vector3(0, 0, -6); Arenas.portal(self, p, Game.COL.tech, 1.8); Sfx.play("portal"); hud.toast("A noite recua. Extraia-se."); add_inter(p, 2.6, "EXTRAIR", finish.bind("win"), .5))
+
+func _leave() -> void: finish("extract")
+func _on_dead() -> void: Sfx.music(""); later(2.2, func(): finish("dead"))
+
+func finish(how: String) -> void:
+	if over: return
+	over = true; player.locked = true; Engine.time_scale = 1; var k := .35 if how == "dead" else 1.0; var r := { how = how, credits = int(loot.credits * k), essence = int(loot.essence * k), lost = int(loot.credits * (1 - k)), caps = caps, unlocked = unlocked, seals = broken, time = time, stats = player.stats, next = false }
+	Game.credits += r.credits; Game.essence += r.essence
+	for c in caps: Game.captured[c] += caps[c]
+	if how == "win": Game.wins += 1; if Game.threat == Game.threat_max and Game.threat_max < 10: Game.threat_max += 1; r.next = true
+	Game.save_game(); hud.fade(1, .6); await get_tree().create_timer(.7).timeout; finished.emit(r)
+
+func _on_event(e: String) -> void:
+	match e:
+		"tier2": hud.toast("Vozes: \"abra a porta... abra...\"", Game.COL.rift); Sfx.play("whisper", 1.2)
+		"tier3": hud.toast("Corrupção crítica: toque na caveira para se transformar.", Game.COL.evil, 4)
+		"demon": hud.toast("A entidade assume o controle.", Game.COL.evil)
+		"crash": hud.toast("Seu corpo cede. Fique longe até se recuperar.", Color(.7, .7, .8))
+
+# ---- projéteis, ondas e itens
+func orb(pos: Vector3, dir: Vector3, d: float, c: Color, sp := 6.0, homing := true) -> void:
+	if orbs.size() > 28: return
+	var n := Mats.sphere(.17, Mats.glow(c, 2.6), pos, self); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; orbs.append({ node = n, v = dir.normalized() * sp, d = d, t = 4.0, h = homing, c = c })
+func cut_orbs(c: Vector3, r: float) -> void:
+	for o in orbs: if o.node.global_position.distance_to(c) < r: o.t = 0; player.energy = minf(player.energy_max, player.energy + 4)
+func shockwave(c: Vector3, r: float, d: float, sp: float) -> void:
+	shocks.append({ c = c, r = .5, max = r, d = d, sp = sp, hit = false }); Fx.ring(c, Game.COL.evil, r, r / sp * 1.25, 1.6)
+func eruption(p: Vector3, r: float, t: float, d: float) -> void: p = _in_arena(p); Fx.warn(p, r, t, Game.COL.soul); erupts.append({ p = p, r = r, t = t, d = d })
+func drop(p: Vector3, kind: String, v: int) -> void:
+	var n := Mats.sphere(.1, Mats.glow(Game.COL.soul if kind == "hp" else Game.COL.gold, 2.4), p, self); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; pickups.append({ node = n, v = Vector3(randf_range(-2, 2), 3, randf_range(-2, 2)), kind = kind, val = v, t = 0.0 })
+
+func _physics_process(dt: float) -> void:
+	if over: return
+	time += dt; dodge_msg -= dt; var pp := player.global_position; var pc := pp + Vector3.UP
+	for o in orbs.duplicate():
+		var n: Node3D = o.node; o.t -= dt
+		if o.h and o.t > 2.2: o.v = o.v.lerp((pc - n.global_position).normalized() * o.v.length(), dt * 1.6)
+		var nx: Vector3 = n.global_position + o.v * dt; if stage == "mansion" and not player.clear_line(n.global_position, nx): o.t = 0
+		n.global_position = nx
+		if n.global_position.distance_to(pc) < .68 and player.hurt(o.d, o.v.normalized()): o.t = 0
+		if o.t <= 0: Fx.spark(n.global_position, o.c, .5); n.queue_free(); orbs.erase(o)
+	for s in shocks.duplicate():
+		s.r += s.sp * dt; var d := Vector2(pp.x - s.c.x, pp.z - s.c.z).length()
+		if not s.hit and absf(d - s.r) < .55: if player.hurt(s.d, (pp - s.c).normalized()) or player.dodge_t > 0: s.hit = true
+		if s.r > s.max: shocks.erase(s)
+	for e in erupts.duplicate():
+		e.t -= dt
+		if e.t <= 0: erupts.erase(e); Fx.spark(e.p + Vector3.UP * .4, Game.COL.soul, 1.6, 1.4); Fx.flash(e.p + Vector3.UP, Game.COL.soul, 5, 6, .25); Sfx.at("slam", e.p, .6, 1.4); Fx.beam(e.p, e.p + Vector3.UP * 3.5, Game.COL.soul, 1.1, .25); if pp.distance_to(e.p) < e.r: player.hurt(e.d, (pp - e.p).normalized())
+	for i in pickups.duplicate():
+		var n: Node3D = i.node; i.t += dt
+		if i.t > .5: i.v = (pc - n.global_position).normalized() * minf(16, 3 + i.t * 9)
+		else: i.v.y -= 9 * dt
+		n.global_position += i.v * dt; n.global_position.y = maxf(.15, n.global_position.y)
+		if i.t > .5 and n.global_position.distance_to(pc) < .6: 
+			n.queue_free(); pickups.erase(i); Sfx.play("pickup", .5)
+			if i.kind == "hp": player.heal(i.val)
+			else: loot.credits += i.val
+	_waves(dt); _interact(dt)
+	if stage == "mansion": _rooms()
+	if mod == "hunger" and fighting: player.add_corruption(dt * 1.6)
+	_drift(dt)
+
+func _waves(dt: float) -> void:
+	if not fighting: return
+	wave_t -= dt
+	if wave and wave_t <= 0 and wave_alive < (2 if stage == "mansion" else 3):
+		wave_t = 2.2; var c: Vector3 = get_meta("wc"); var r: float = get_meta("wr"); var best := c; var bd := 0.0
+		for i in 6: var a := randf() * TAU; var p := c + Vector3(cos(a), 0, sin(a)) * r * .75; var d := p.distance_to(player.global_position); if d > bd: bd = d; best = p
+		var f := spawn(wave.pop_front(), best, c, r); f.set_meta("wave", true); wave_alive += 1
+	elif wave.is_empty() and wave_alive <= 0 and wave_t <= 0: 
+		fighting = false; var cb := wave_done
+		if stage == "mansion": Sfx.music("loop_mansion")
+		cb.call(); _goal()
+
+func _interact(dt: float) -> void:
+	cur = {}; if fighting or switching or boss or player.dead: hold = 0; return
+	var bd := 99.0
+	for i in inter:
+		if i.text == "EXTRAIR" and i.node and not beacon_on: continue
+		if i.text == "ABRIR O CEMITÉRIO" and broken < 3: continue
+		var d: float = Vector2(i.pos.x - player.global_position.x, i.pos.z - player.global_position.z).length(); if d < i.r and d < bd: bd = d; cur = i
+	if cur.is_empty() or player.weak_target: hold = 0; return
+	if player.cmd.use:
+		hold += dt
+		if hold >= cur.hold: hold = 0; player.cmd.use = false; hud.release_use(); var c := cur; inter.erase(c); cur = {}; Sfx.play("ui_ok", .7); c.cb.call()
+	else: hold = maxf(0, hold - dt * 3)
+
+func _rooms() -> void:
+	var k := mansion.at(player.global_position)
+	if k == room: return
+	room = k; mansion.cull(k); var new := not explored.has(k); explored[k] = true
+	if new:
+		hud.place(mansion.rooms[k].name); if k == mansion.boss and broken < 3: later(1, func(): hud.toast("O portão está preso por %d selos." % (3 - broken)))
+		if k == ambush and broken > 0: # emboscada: uma só entidade, sem trancar
+			ambush = Vector2i(-1, -1); Sfx.play("creak", .8); later(1.1, func(): if not fighting and stage == "mansion": spawn("observer", mansion.center(k) + Vector3(0, 0, -3), mansion.center(k), 9))
+
+func _drift(dt: float) -> void:
+	for f in floaters: if is_instance_valid(f): f.rotation += Vector3(.05, .08, .03) * dt; f.position.y += sin(time * .5 + f.position.x) * dt * .3
+func flicker() -> void:
+	Sfx.play("creak", .4, 1.6); var t := create_tween()
+	for i in 7: var on := i % 2 == 1; t.tween_callback(func(): for l in mansion.rooms[room].lights: l.visible = on; player.lamp.visible = on or i == 6); t.tween_interval(randf_range(.05, .22))
+	t.tween_callback(func(): for l in mansion.rooms[room].lights: l.visible = true; player.lamp.visible = true)
+
+func _process(dt: float) -> void:
+	for k in mansion.seals: var s: Node3D = mansion.rooms[k].get("seal"); if s and s.has_meta("crystal"): s.get_meta("crystal").rotate_y(dt * 1.2)
+	if switching or over: return
+	# som do coração com pouca vida
+	if player.hp < player.hp_max * .3 and not player.dead and fmod(time, .95) < dt: Sfx.play("heart", .9)

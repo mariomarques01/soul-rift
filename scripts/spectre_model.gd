@@ -1,0 +1,39 @@
+class_name SpectreModel extends Node3D
+## Entidade esculpida com ossos: poses por nome, misturadas com mola, mais respiração e espasmos.
+
+var skel: Skeleton3D
+var mat: ShaderMaterial
+var bones := {}
+var rest := {}
+var cur := {}
+var vel := {}
+var pose := {}
+var t := randf() * 10
+var twitch := 0.0
+var stiff := 70.0
+var flip := 1.0
+static var _res := {}
+
+static func make(n: String, params: Dictionary) -> SpectreModel:
+	var s := SpectreModel.new(); if not _res.has(n): _res[n] = load("res://assets/spectres/%s.glb" % n)
+	var m: Node3D = _res[n].instantiate(); s.add_child(m); s.skel = m.find_children("*", "Skeleton3D", true, false)[0]; s.mat = Mats.shader("spectre", params)
+	for i: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false): i.material_override = s.mat; i.extra_cull_margin = 1.5
+	for b in s.skel.get_bone_count(): var k := s.skel.get_bone_name(b).replace("_", "."); s.bones[k] = b; s.cur[k] = Vector3.ZERO; s.vel[k] = Vector3.ZERO
+	return s
+
+func attach(bone: String, n: Node3D) -> void:
+	var a := BoneAttachment3D.new(); a.bone_name = skel.get_bone_name(bones[bone]); skel.add_child(a); a.add_child(n)
+
+## Ângulos em graus por osso. `.l` é espelhado para `.r` quando só um lado é dado.
+func set_pose(p: Dictionary, k := 70.0) -> void:
+	stiff = k; pose = p.duplicate()
+	for b in p: if b.ends_with(".l") and not p.has(b.replace(".l", ".r")): pose[b.replace(".l", ".r")] = Vector3(p[b].x, -p[b].y, -p[b].z)
+
+func _process(dt: float) -> void:
+	dt = minf(dt, .033); t += dt; twitch = maxf(0, twitch - dt); if randf() < dt * .28: twitch = .16
+	for b in bones:
+		if b == "root": continue
+		var g: Vector3 = pose.get(b, Vector3.ZERO); var n := float(bones[b]); g += Vector3(sin(t * 1.3 + n), sin(t * .9 + n * 2), sin(t * 1.1 + n * 3)) * (3.0 if b.begins_with("fore") or b.begins_with("hand") else 1.6)
+		if twitch > 0 and (b == "head" or b.begins_with("hand")): g += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 13
+		vel[b] += ((g - cur[b]) * stiff - vel[b] * 2 * sqrt(stiff) * .8) * dt; cur[b] += vel[b] * dt
+		skel.set_bone_pose_rotation(bones[b], Quaternion.from_euler(cur[b] * PI / 180.0))

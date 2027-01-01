@@ -1,0 +1,61 @@
+name: Testar e publicar no Pages
+
+on:
+  push:
+    branches: [main, claude/clever-goodall-exorh5]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT: 4.7.2-stable
+
+jobs:
+  jogo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache do Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT }}-web
+      - name: Instalar Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          B=https://github.com/godotengine/godot-builds/releases/download/$GODOT
+          mkdir -p ~/godot /tmp/g && cd /tmp/g
+          curl -sSfLO $B/Godot_v${GODOT}_linux.x86_64.zip
+          curl -sSfLO $B/Godot_v${GODOT}_export_templates.tpz
+          curl -sSfLO $B/SHA512-SUMS.txt
+          sha512sum -c --ignore-missing SHA512-SUMS.txt
+          unzip -q Godot_v${GODOT}_linux.x86_64.zip && mv Godot_v${GODOT}_linux.x86_64 ~/godot/godot
+          T=~/.local/share/godot/export_templates/${GODOT/-/.}
+          mkdir -p $T && unzip -qj Godot_v${GODOT}_export_templates.tpz 'templates/web_nothreads_*' templates/version.txt -d $T
+      - name: Importar
+        run: ~/godot/godot --headless --path . --import
+      - name: Testes
+        run: GODOT=~/godot/godot tests/run.sh
+      - name: Exportar para navegador
+        run: |
+          mkdir -p build/web
+          ~/godot/godot --headless --path . --export-release Web build/web/index.html
+          test -s build/web/index.pck && test -s build/web/index.wasm
+          touch build/web/.nojekyll
+      - name: Publicar na branch gh-pages
+        run: |
+          cd build/web
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Publica ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages

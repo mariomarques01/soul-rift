@@ -1,0 +1,29 @@
+extends Node
+## Regras, progresso salvo e mapas. Sai com código 1 se algo falhar.
+var bad := 0
+func ok(c: bool, s: String) -> void:
+	if not c: bad += 1; printerr("FALHOU: ", s)
+func _ready() -> void:
+	Game.persist = false; _save(); _economy(); await _maps(); await _foes(); print("unit: ", "OK" if bad == 0 else "%d falhas" % bad); get_tree().quit(1 if bad else 0)
+func _save() -> void:
+	Game.credits = 321; Game.power_lv.blink = 3; Game.notes = [1.0, 4.0]; Game.opt.sens = 1.7; var d = JSON.parse_string(JSON.stringify(Game.snapshot())); Game.credits = 0; Game.power_lv.blink = 0; Game.opt.sens = 1.0; Game.restore(d)
+	ok(Game.credits == 321 and Game.power_lv.blink == 3 and is_equal_approx(Game.opt.sens, 1.7), "salvar e carregar")
+	Game.restore({ credits = "x", weapon = "bazuca", weapon_lv = [], threat = 99.0, opt = { sens = null } }); ok(Game.credits == 321 and Game.weapon == "pistol" and Game.threat == Game.threat_max, "save corrompido não quebra")
+	Game.restore(JSON.parse_string("{\"notes\":[2]}")); ok(2 in Game.notes, "registro lido não se repete após carregar")
+func _economy() -> void:
+	Game.credits = 249; ok(not Game.buy_weapon("shotgun"), "sem crédito não compra"); Game.credits = 250; ok(Game.buy_weapon("shotgun") and Game.credits == 0 and Game.weapon_lv.shotgun == 1, "compra"); Game.power_lv.burst = 0; Game.essence = 999; ok(not Game.buy_power("burst"), "poder selado não melhora")
+	ok(Game.corruption_tier(25) == 0 and Game.corruption_tier(26) == 1 and Game.corruption_tier(51) == 2 and Game.corruption_tier(76) == 3 and Game.corruption_tier(100) == 4, "faixas de corrupção")
+func _maps() -> void:
+	for s in 60:
+		var m := Mansion.new(); add_child(m); m.generate(s + 1); ok(m.distances(m.start).size() == 9, "mapa %d ligado" % s); ok(m.seals.size() == 3 and not m.start in m.seals and not m.boss in m.seals, "selos %d" % s)
+		await get_tree().physics_frame; await get_tree().physics_frame; var sp := m.get_world_3d().direct_space_state; var sh := CapsuleShape3D.new(); sh.radius = .42; sh.height = 1.7
+		for k in m.rooms: for d in m.rooms[k].doors: for f in [.35, .55, .8, 1.0]: # corredor livre do meio da sala até a porta
+			var q := PhysicsShapeQueryParameters3D.new(); q.shape = sh; q.transform.origin = m.center(k) + Vector3(d.x, 0, d.y) * 6 * f + Vector3.UP * .9; ok(sp.intersect_shape(q, 1).is_empty(), "porta bloqueada seed %d %s %s %.2f %s" % [s + 1, k, d, f, m.rooms[k].theme])
+		m.free()
+func _foes() -> void:
+	Fx.attach(Node3D.new()); add_child(Fx.root.get_parent()); var p := Player.new(); add_child(p); var r := []
+	for c in [Observer, Bride]:
+		var f: Foe = c.new(); add_child(f); f.setup(null, p, Vector3(3, 0, 0)); f.spawn_t = 0; f.gone.connect(func(_x, cap): r.append(cap)); f.hit(f.hp * .8, Vector3.ZERO); ok(f.weak and f.alive, "enfraquece"); var h := f.hp; f.hit(1, Vector3.ZERO); ok(f.hp < h, "fraco ainda leva dano")
+		for i in 130: f.capture_tick(1 / 60.0, .62)
+	ok(r == [true, true], "captura conclui")
+	p.corruption = 95; p.add_corruption(10); ok(p.demon > 0, "100% transforma"); p.demon = .001; p._timers(.1); ok(p.crash > 0 and p.corruption < 30, "depois fica vulnerável"); p.iframe = 0; var v := p.hp; p.hurt(10, Vector3.ZERO); ok(is_equal_approx(v - p.hp, 15), "vulnerável leva 1,5x"); p.iframe = .3; v = p.hp; p.hurt(10, Vector3.ZERO); ok(p.hp == v, "esquiva protege")
