@@ -55,7 +55,7 @@ func _ready() -> void:
 	apply_options()
 
 func snapshot() -> Dictionary:
-	return { v = 1, credits = credits, essence = essence, weapon = weapon, weapon_lv = weapon_lv, power_lv = power_lv, up_lv = up_lv, captured = captured,
+	return { v = 2, credits = credits, essence = essence, weapon = weapon, weapon_lv = weapon_lv, power_lv = power_lv, up_lv = up_lv, captured = captured,
 		notes = notes, threat = threat, threat_max = threat_max, runs = runs, wins = wins, seen_help = seen_help, opt = opt }
 
 func save_game() -> void:
@@ -84,6 +84,7 @@ func restore(d: Dictionary) -> void:
 		elif k == "notes": notes = val.map(func(x): return int(x)) if val is Array else cur # JSON devolve decimais
 		else: set(k, _like(cur, val))
 	if not WEAPONS.has(weapon) or weapon_lv[weapon] < 1: weapon = "pistol"
+	if d.has("v") and int(d.v) < 2: opt.sens = 1.0 # a câmera mudou: a sensibilidade antiga não vale mais
 	weapon_lv.pistol = maxi(1, weapon_lv.pistol)
 	for p in power_lv: power_lv[p] = maxi(1, power_lv[p]) # progresso antigo: todo poder já vem liberado
 	threat = clampi(threat, 1, threat_max)

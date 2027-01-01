@@ -75,6 +75,7 @@ func release_use() -> void:
 	down.erase("use")
 
 const STICK := 96.0       # curso do analógico
+var finger := {}           # última posição de cada dedo
 var look_acc := Vector2.ZERO
 var look_v := 0.0
 var aim_id := NONE         # dedo que está mirando no botão de tiro
@@ -91,7 +92,7 @@ func warp_color(c: Color) -> void: wm.set_shader_parameter("color", c)
 func _input(e: InputEvent) -> void:
 	if get_tree().paused: return
 	if e is InputEventScreenTouch:
-		touch = true; var p: Vector2 = e.position
+		touch = true; var p: Vector2 = e.position; finger[e.index] = p
 		if e.pressed:
 			if p.distance_to(Vector2(size.x - 44, 44)) < 40: open_pause(); return
 			if player.grip and p.distance_to(free_pos()) < 120: btn_ids[e.index] = "free"; down["free"] = true; return
@@ -109,9 +110,11 @@ func _input(e: InputEvent) -> void:
 			if e.index == aim_id: aim_id = NONE
 			if btn_ids.has(e.index): down.erase(btn_ids[e.index]); btn_ids.erase(e.index)
 	elif e is InputEventScreenDrag:
+		# e.relative não serve no navegador: com dois dedos, o primeiro valor vem medido a partir do outro dedo
+		var d: Vector2 = e.position - finger.get(e.index, e.position); finger[e.index] = e.position; if d.length() > size.x * .3: d = Vector2.ZERO
 		if e.index == stick_id:
-			stick_p = e.position; var d := stick_p - stick_o; if d.length() > STICK * 1.25: stick_o = stick_p - d.normalized() * STICK * 1.25
-		elif e.index == look_id or btn_ids.has(e.index): look_acc += e.relative; if e.index == aim_id: aim_p = e.position # o botão de tiro mira: segura, arrasta e atira com o mesmo dedo
+			stick_p = e.position; var o := stick_p - stick_o; if o.length() > STICK * 1.25: stick_o = stick_p - o.normalized() * STICK * 1.25
+		elif e.index == look_id or btn_ids.has(e.index): look_acc += d; if e.index == aim_id: aim_p = e.position # o botão de tiro mira: segura, arrasta e atira com o mesmo dedo
 	elif e is InputEventMouseMotion and captured_mouse: _look(e.relative * .0024)
 	elif e is InputEventMouseButton and e.pressed and not touch and not captured_mouse: _mouse(true)
 	elif e.is_action_pressed("ui_cancel"): open_pause()

@@ -52,12 +52,12 @@ func _touch() -> void:
 	var f := h.pos_of("fire"); var y := p.yaw; var am := p.ammo; _ev(h, -7, f, true)
 	for i in 12: _drag(h, -7, f + Vector2(-9 * i, 0), Vector2(-9, 0)); await get_tree().physics_frame
 	ok(p.yaw > y + .12 and p.ammo < am, "botão de tiro mira e atira com o mesmo dedo"); _ev(h, -7, f, false); await get_tree().physics_frame; await get_tree().physics_frame; ok(not p.cmd.fire, "soltar para de atirar")
-	y = p.yaw; f.x = h.size.x - 8; _ev(h, 2, h.pos_of("fire"), true); _drag(h, 2, f, Vector2.ZERO); await get_tree().create_timer(.4).timeout; ok(p.yaw < y - .2, "borda da tela continua girando"); _ev(h, 2, f, false)
+	y = p.yaw; f.x = h.size.x - 8; _ev(h, 2, h.pos_of("fire"), true); _drag(h, 2, f, Vector2.ZERO); y = p.yaw; await get_tree().create_timer(.4).timeout; ok(p.yaw < y - .2, "borda da tela continua girando"); _ev(h, 2, f, false)
 	# meia tela arrastada: devagar mira fino, rápido vira perto de 90 a 150 graus
 	var y0 := p.yaw
 	for c in [[90, 45.0, 90.0], [14, 85.0, 150.0]]:
-		p.target = null; var tot := 0.0; h.look_v = 0; var q0 := Vector2(h.size.x * .6, h.size.y * .4); _ev(h, 5, q0, true)
-		for i in c[0]: var b4 := p.yaw; _drag(h, 5, q0, Vector2(-700.0 / c[0], 0)); await get_tree().process_frame; await get_tree().physics_frame; tot += angle_difference(b4, p.yaw)
+		p.target = null; var tot := 0.0; h.look_v = 0; var q0 := Vector2(h.size.x * .96, h.size.y * .4); _ev(h, 5, q0, true)
+		for i in c[0]: var b4 := p.yaw; _drag(h, 5, q0 - Vector2(700.0 / c[0] * (i + 1), 0), Vector2(794, -207)); await get_tree().process_frame; await get_tree().physics_frame; tot += angle_difference(b4, p.yaw)
 		_ev(h, 5, q0, false); print("unit giro em %d quadros: %.0f graus" % [c[0], rad_to_deg(tot)]); ok(rad_to_deg(tot) > c[1] and rad_to_deg(tot) < c[2], "giro da câmera fora da faixa")
 	p.yaw = y0; p.cam_yaw = y0
 	for a in h.B: for b in h.B: if a != b: ok(h.pos_of(a).distance_to(h.pos_of(b)) > (h.rad(a) + h.rad(b)) * 1.05, "botões %s e %s separados" % [a, b])
