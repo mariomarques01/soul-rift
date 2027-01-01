@@ -17,6 +17,8 @@ const P := {
 	scream = { chest = Vector3(-20, 0, 0), head = Vector3(-26, 0, 0), jaw = Vector3(20, 0, 0), "arm.l" = Vector3(8, 0, 30), "fore.l" = Vector3(24, 0, 10), "hand.l" = Vector3(-24, 0, 0), veil = Vector3(20, 0, 0) },
 	cast = { chest = Vector3(8, 0, 0), head = Vector3(4, 0, 0), jaw = Vector3(2, 0, 0), "arm.l" = Vector3(-72, 0, -12), "fore.l" = Vector3(-8, 0, 0), "hand.l" = Vector3(-30, 0, 0) },
 	recover = { chest = Vector3(26, 0, 0), head = Vector3(20, 0, 14), jaw = Vector3(-4, 0, 0), "arm.l" = Vector3(0, 0, -30), "fore.l" = Vector3(-14, 0, 0) },
+	seize = { chest = Vector3(-4, 0, 0), head = Vector3(6, 0, -14), jaw = Vector3(-4, 0, 0), "arm.r" = Vector3(-90, 0, 4), "fore.r" = Vector3(-4, 0, 0), "hand.r" = Vector3(-38, 0, 0), "arm.l" = Vector3(14, 0, 24), "fore.l" = Vector3(-8, 0, 0), veil = Vector3(16, 0, 0) },
+	hold = { chest = Vector3(-14, 0, 0), head = Vector3(-4, 0, 22), jaw = Vector3(16, 0, 0), "arm.r" = Vector3(-116, 0, 0), "fore.r" = Vector3(-4, 0, 0), "hand.r" = Vector3(26, 0, 0), "arm.l" = Vector3(-30, 0, 44), "fore.l" = Vector3(-16, 0, 0), veil = Vector3(26, 0, 0) },
 	weak = { chest = Vector3(38, 0, 0), head = Vector3(24, 10, 0), jaw = Vector3(6, 0, 0), "arm.l" = Vector3(-86, 0, -26), "fore.l" = Vector3(-62, 0, -12), "arm.r" = Vector3(-20, 0, 24) },
 }
 func _init() -> void:
@@ -43,6 +45,9 @@ func _illusions() -> void:
 	for i in 2:
 		var c := Bride.new(); get_parent().add_child(c); c.setup(mission, player, spots[i + 1]); c.home = home; c.bounds = bounds; c.position.y = home.y; c.make_copy(); c.cool = 1.0 + i * .9
 
+func tk_pose(s: String) -> void: body.set_pose(P[s], 110); body.position.y = .2 + sin(st * 7) * .04; mat.set_shader_parameter("heat", .3)
+func hand() -> Vector3: return body.skel.global_transform * body.skel.get_bone_global_pose(body.bones["hand.r"]).origin
+
 func weak_move(dt: float) -> void:
 	heat = 0; body.position.y = -.3 + sin(st * 4) * .03; body.set_pose(P.weak, 40); face(to_player(), dt); mat.set_shader_parameter("heat", 0.0)
 
@@ -62,7 +67,7 @@ func think(dt: float) -> void:
 			rotation.y = yaw; heat = minf(1, st * 1.2);
 			if st > .95 / speed_k:
 				Sfx.at("scream", global_position, 1.1 if real else .6); Fx.kick(.35); for i in 4: Fx.sound_ring(global_position + Vector3(0, 1.75, 0), Vector3(sin(yaw), 0, cos(yaw)), i * .07)
-				if strike(7.5, .5, 21 if real else 6) and mission: mission.hud_glitch(.5)
+				if strike(7.5, .5, 21 if real else 6) and mission: mission.hud_glitch(.5); player.knock = Vector3(sin(yaw), 0, cos(yaw)) * 11; player.model.shot("thrown")
 				go("recover"); exposed = 1.3 if real else 0.0
 		"cast":
 			face(d, dt, 8); heat = st

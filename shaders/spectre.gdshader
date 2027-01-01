@@ -67,7 +67,7 @@ void fragment(){
 			float d0 = b * 1.25 - 0.12 - k, m = smoothstep(0.0, 0.10, d0) * stain; vec3 bc = mix(vec3(0.15, 0.035, 0.022), vec3(0.095, 0.004, 0.006), smoothstep(0.02, 0.32, d0)); base = mix(base, bc * (0.45 + 0.85 * lc.b), m * 0.90); base = mix(base, base * vec3(0.72, 0.55, 0.45), (1.0 - m) * smoothstep(-0.22, 0.0, d0) * stain); rg = mix(rg, 0.38, m * 0.8); sp = mix(sp, 0.4, m); }
 	}
 	float mistf = fade_h < 0.01 ? 1.0 : smoothstep(0.0, fade_h, lp.y + 0.10 * sin(TIME + lp.x * 6.0)); 
-	float nf = mix(1.0, smoothstep(0.9, 2.6, length(VERTEX)) * 0.9 + 0.1, near_fade); if (min(alpha * nf, mistf * 1.15) < ign) discard;
+	float nf = mix(1.0, smoothstep(0.25, 0.8, length(VERTEX)) * 0.9 + 0.1, near_fade); if (min(alpha * nf, mistf * 1.15) < ign) discard;
 	float d = noise(lp * 7.0) * 0.7 + noise(lp * 19.0) * 0.3; if (d < dissolve) discard;
 	float fr = pow(1.0 - abs(dot(n, VIEW)), mix(3.0, 4.5, cloth)) * mix(1.0, 0.55, cloth); vec3 rc = mix(rim_col, vec3(1.0, 0.10, 0.07), heat); rc = mix(rc, vec3(0.3, 1.0, 0.5), weak * (0.6 + 0.4 * sin(TIME * 9.0)));
 	ALBEDO = base * gain; ROUGHNESS = rg; SPECULAR = sp; fr *= 1.0 - 0.6 * skinf - 0.8 * hair;

@@ -81,6 +81,26 @@ func flash(pos: Vector3, c: Color, e := 4.0, r := 6.0, dur := 0.15) -> void:
 	var l: OmniLight3D = _next("l", lights); l.global_position = pos; l.reset_physics_interpolation(); l.light_color = c; l.omni_range = r; l.light_energy = e; l.visible = true
 	var t := _tween(l); t.tween_property(l, "light_energy", 0.0, dur); t.tween_callback(l.hide)
 
+## Círculo ritual no chão, que se desenha e some.
+func sigil(pos: Vector3, c: Color, r: float, dur: float, power := 1.3) -> void:
+	if not ok(): return
+	var m: MeshInstance3D = _next("r", rings); var mt: ShaderMaterial = m.material_override; _ring_set(m, pos, r, 5, c, power); mt.set_shader_parameter("prog", 0.0)
+	var t := _tween(m); t.tween_method(func(v): mt.set_shader_parameter("prog", v), 0.0, 1.05, minf(.45, dur * .4)); t.tween_interval(maxf(.01, dur - .8)); t.tween_method(func(v): mt.set_shader_parameter("power", v), power, 0.0, .35); t.tween_callback(m.hide)
+
+## Coluna de luz que desce do teto.
+func pillar(pos: Vector3, c: Color, w: float, ht: float, dur: float) -> void:
+	if not ok(): return
+	var n := Node3D.new(); root.add_child(n); n.global_position = pos; var mt := Mats.shader("ring", { mode = 6, color = c, power = 1.6 })
+	for i in 3: var q := Mats.mesh(Mats.quad(), mt, Vector3(0, ht / 2, 0), n); q.scale = Vector3(w, ht / 2, 1); q.rotation.y = PI * i / 3; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var t := n.create_tween(); n.scale = Vector3(.05, 1, .05); t.tween_property(n, "scale", Vector3.ONE, .14); t.tween_interval(maxf(.01, dur - .5)); t.tween_method(func(v): mt.set_shader_parameter("power", v), 1.6, 0.0, .36); t.tween_callback(n.queue_free)
+
+## Pedaços do chão que sobem girando em volta de alguém preso no ar.
+func debris(o: Node3D, dur: float) -> void:
+	if not ok(): return
+	var n := Node3D.new(); root.add_child(n); n.global_position = o.global_position; var m := Mats.solid(Color(.16, .12, .10))
+	for i in 12: var a := TAU * i / 12 + randf(); var d := randf_range(.8, 1.9); var b := Mats.box(Vector3(randf_range(.05, .17), randf_range(.04, .12), randf_range(.05, .2)), m, Vector3(cos(a) * d, .05, sin(a) * d), n); b.rotation = Vector3(randf(), randf(), randf()) * 6; var w := b.create_tween(); w.tween_property(b, "position:y", randf_range(.6, 2.6), randf_range(.7, 1.4)).set_trans(Tween.TRANS_SINE); w.parallel().tween_property(b, "rotation", b.rotation + Vector3(3, 4, 2), 1.4); w.tween_interval(maxf(.01, dur - 1.4)); w.tween_property(b, "position:y", .03, .28).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	var t := n.create_tween(); t.tween_property(n, "rotation:y", 1.6, dur); t.tween_interval(.9); t.tween_callback(n.queue_free)
+
 func number(pos: Vector3, txt: String, c: Color, size := 1.0) -> void:
 	if not ok(): return
 	var l: Label3D = _next("t", labels); l.text = txt; l.modulate = c; l.outline_modulate = Color(0, 0, 0, 0.8); l.global_position = pos + Vector3(randf_range(-.3, .3), randf_range(0, .3), 0); var cm := get_viewport().get_camera_3d(); if cm: size *= clampf(cm.global_position.distance_to(pos) / 6.0, .8, 3.0)

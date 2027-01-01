@@ -9,12 +9,14 @@ const COL := {
 	evil = Color("ff3d3d"), gold = Color("ffc65c"), ink = Color("0a0b14"), text = Color("e8ecf8"), dim = Color("8d95b0"),
 }
 const WEAPONS := {
-	pistol = { name = "Pistola Espectral", desc = "Precisa e rápida. O último tiro do pente explode.", dmg = 15.0, rate = 4.6, clip = 14, reload = 1.05, pellets = 1, spread = 0.5, range = 42.0, auto = true, knock = 0.6, price = 0, color = Color("45b8ff") },
-	shotgun = { name = "Shotgun Exorcista", desc = "Dano brutal de perto. Empurra e interrompe ataques.", dmg = 11.0, rate = 1.25, clip = 5, reload = 1.6, pellets = 8, spread = 5.5, range = 17.0, auto = true, knock = 3.2, price = 250, color = Color("ffc65c") },
+	pistol = { name = "Pistola Espectral", desc = "Precisa e rápida. O último tiro do pente explode.", dmg = 15.0, rate = 4.6, clip = 14, reload = 1.05, pellets = 1, spread = 0.5, range = 42.0, auto = true, knock = 0.6, price = 0, color = Color("45b8ff"), special = "RAIO DE PRATA", gain = 6.0 },
+	shotgun = { name = "Shotgun Exorcista", desc = "Dano brutal de perto. Empurra e interrompe ataques.", dmg = 11.0, rate = 1.25, clip = 5, reload = 1.6, pellets = 8, spread = 5.5, range = 17.0, auto = true, knock = 3.2, price = 250, color = Color("ffc65c"), special = "SAL EM CHAMAS", gain = 16.0 },
 }
 const POWERS := {
 	blink = { name = "Teletransporte", from = "observer", desc = "Atravessa inimigos e ataques. Deixa uma explosão para trás.", cost = 25.0, corr = 9.0, cd = 4.0 },
 	burst = { name = "Explosão de Almas", from = "bride", desc = "Onda que fere e empurra tudo à sua volta.", cost = 40.0, corr = 15.0, cd = 8.0 },
+	purify = { name = "Correntes de Luz", from = "", color = Color("ffe08a"), desc = "Prende um fantasma no ar e queima sua alma. Quebra qualquer telecinese e limpa a corrupção.", cost = 30.0, corr = -12.0, cd = 9.0 },
+	dome = { name = "Círculo Sagrado", from = "", color = Color("fff3c4"), desc = "Redoma que cura, expulsa fantasmas e bloqueia os poderes deles.", cost = 40.0, corr = -5.0, cd = 16.0 },
 }
 const ENTITIES := {
 	observer = { name = "O Observador", hint = "Fica lento enquanto você olha para ele. Quando some, está atrás de você.", hp = 95.0, color = Color("a96bff") },
@@ -32,7 +34,7 @@ var credits := 0
 var essence := 0
 var weapon := "pistol"
 var weapon_lv := { pistol = 1, shotgun = 0 }
-var power_lv := { blink = 0, burst = 0 }
+var power_lv := { blink = 1, burst = 1, purify = 1, dome = 1 }
 var up_lv := { vital = 0, core = 0, will = 0 }
 var captured := { observer = 0, bride = 0, gravedigger = 0 }
 var notes: Array = []
@@ -83,6 +85,7 @@ func restore(d: Dictionary) -> void:
 		else: set(k, _like(cur, val))
 	if not WEAPONS.has(weapon) or weapon_lv[weapon] < 1: weapon = "pistol"
 	weapon_lv.pistol = maxi(1, weapon_lv.pistol)
+	for p in power_lv: power_lv[p] = maxi(1, power_lv[p]) # progresso antigo: todo poder já vem liberado
 	threat = clampi(threat, 1, threat_max)
 
 func _like(cur, val):

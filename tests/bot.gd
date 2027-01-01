@@ -11,7 +11,7 @@ var side := 1.0
 var log_t := 0.0
 var sd := 1
 func _ready() -> void:
-	var a := OS.get_cmdline_user_args(); sd = int(a[0]); mode = a[1]; Game.persist = false; Game.threat_max = 10; Game.threat = int(a[2]) if a.size() > 2 else 1; seed(sd); m = Mission.new(); m.fixed_seed = sd; m.finished.connect(_end); add_child(m); m.hud.bot = true; p = m.player
+	var a := OS.get_cmdline_user_args(); sd = int(a[0]); mode = a[1]; Game.persist = false; Game.opt.autofire = mode != "die"; Game.threat_max = 10; Game.threat = int(a[2]) if a.size() > 2 else 1; seed(sd); m = Mission.new(); m.fixed_seed = sd; m.finished.connect(_end); add_child(m); m.hud.bot = true; p = m.player
 func _end(r: Dictionary) -> void:
 	var want: String = { full = "win", close = "win", early = "extract", die = "dead" }[mode]; var s: Dictionary = r.stats
 	print("bot seed %d %s: %s em %.0fs | dano %.0f capt %d kills %d cr %d ess %d poderes %s | sustos %s" % [sd, mode, r.how, r.time, s.dmg_taken, s.caps, s.kills, r.credits, r.essence, r.unlocked, m.scares.log]); get_tree().quit(0 if r.how == want or (mode != "die" and r.how == "dead" and "--mortal" in OS.get_cmdline_user_args()) else 1)
@@ -21,6 +21,7 @@ func _physics_process(dt: float) -> void:
 	if mode in ["full", "close"] and not "--mortal" in OS.get_cmdline_user_args(): p.hp = maxf(p.hp, 40)
 	if t > 900: printerr("TRAVOU seed %d fase %s sala %s selos %d pos %s alvo %s luta %s vivos %d" % [sd, m.stage, m.room, m.broken, p.global_position, m.cur.get("text", ""), m.fighting, m.wave_alive]); get_tree().quit(1)
 	if p.dead or m.switching: return
+	if p.grip: c.free = fmod(t, .16) < .08; c.purify = fmod(t, 3) < .1; return
 	var fs := get_tree().get_nodes_in_group("foes")
 	if fs and mode != "die": _fight(fs, dt); return
 	if mode == "die" and m.fighting: return
@@ -29,7 +30,7 @@ func _physics_process(dt: float) -> void:
 	if i.is_empty(): return
 	_goto(i.pos, i.r * .7, dt)
 func _next() -> Dictionary:
-	var order := ["ABSORVER CORAÇÃO", "ABRIR BAÚ", "LER", "QUEBRAR SELO", "PURIFICAR", "FECHAR A FENDA" if mode == "close" else "ENTRAR NA FENDA", "ABRIR O CEMITÉRIO"]
+	var order := ["ABSORVER CORAÇÃO", "ABRIR BAÚ", "LER", "QUEBRAR SELO", "PURIFICAR", "FECHAR A FENDA" if mode == "close" else "ENTRAR NA FENDA", "VOLTAR", "ABRIR O CEMITÉRIO"]
 	if mode == "early" and m.broken > 0 or m.stage == "grave": order = ["EXTRAIR"]
 	if mode == "die": order = ["QUEBRAR SELO"]
 	for o in order:
@@ -58,7 +59,7 @@ func _fight(fs: Array, dt: float) -> void:
 	var v := f.global_position - p.global_position; _face(v, dt); var l := v.normalized().rotated(Vector3.UP, -p.yaw); var d := v.length(); var c := p.cmd
 	if f.weak: c.move = Vector2(l.x, l.z) if d > 4 else Vector2.ZERO; c.use = d < 6.5; return
 	c.fire = true; c.move = Vector2(side, .6 if d < 4 else -.5 if d > 8 else 0).limit_length(1); if fmod(t, 2.5) < dt: side = -side
-	c.melee = d < 2.6; c.blink = fmod(t, 6) < .1; c.burst = d < 5 and fmod(t, 5) < .1; c.demon = p.corruption >= 76
+	c.blink = fmod(t, 6) < .1; c.burst = d < 5 and fmod(t, 5) < .1; c.demon = p.corruption >= 76; c.special = fmod(t, 1) < .1; c.purify = fmod(t, 2) < .1; c.dome = d < 4 and fmod(t, 3) < .1
 	var hot := f.state in ["lunge"] or (f.state in ["wind", "scream", "combo", "slam", "swing", "graves"] and f.st > .45); for o in m.orbs: if o.node.global_position.distance_to(p.global_position) < 2: hot = true
 	for s in m.shocks: if absf(Vector2(p.global_position.x - s.c.x, p.global_position.z - s.c.z).length() - s.r) < 1.6: hot = true
 	c.dodge = hot and randf() < .12

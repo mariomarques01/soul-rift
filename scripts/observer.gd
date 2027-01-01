@@ -19,6 +19,8 @@ const P := {
 	wind = { chest = Vector3(-10, 0, 0), head = Vector3(12, 0, 0), "arm.l" = Vector3(-118, 0, 34), "fore.l" = Vector3(-30, 0, 0), "hand.l" = Vector3(-26, 0, 0), tail = Vector3(10, 0, 0) },
 	lunge = { chest = Vector3(42, 0, 0), head = Vector3(-34, 0, 0), "arm.l" = Vector3(-74, 0, -10), "fore.l" = Vector3(-10, 0, 0), "hand.l" = Vector3(18, 0, 0), tail = Vector3(-46, 0, 0) },
 	recover = { chest = Vector3(36, 0, 0), head = Vector3(14, 0, 0), "arm.l" = Vector3(-4, 0, 4), "fore.l" = Vector3(-6, 0, 0) },
+	seize = { chest = Vector3(-6, 0, 0), head = Vector3(4, 0, 0), "arm.r" = Vector3(-88, 0, 4), "fore.r" = Vector3(-6, 0, 0), "hand.r" = Vector3(-34, 0, 0), "arm.l" = Vector3(10, 0, 34), "fore.l" = Vector3(-30, 0, 0), tail = Vector3(8, 0, 0) },
+	hold = { chest = Vector3(-16, 0, 0), head = Vector3(10, 0, 8), "arm.r" = Vector3(-112, 0, 0), "fore.r" = Vector3(-4, 0, 0), "hand.r" = Vector3(28, 0, 0), "arm.l" = Vector3(-60, 0, 30), "fore.l" = Vector3(-50, 0, 0), tail = Vector3(14, 0, 0) },
 	weak = { chest = Vector3(44, 0, 8), head = Vector3(22, 14, 0), "arm.l" = Vector3(-26, 0, 2), "arm.r" = Vector3(-52, 0, 10), "fore.l" = Vector3(-60, 0, 0) },
 }
 
@@ -34,6 +36,9 @@ func on_hit(_a: float, k: float) -> void:
 	hits += 1
 	if state == "wind" and k >= 1.5 : go("recover"); exposed = 1.2; heat = 0
 	elif hits >= 5 and state in ["idle", "stalk"] and not weak and hp > hp_max * .35: hits = 0; go("vanish"); Sfx.at("teleport", global_position, .8)
+
+func tk_pose(s: String) -> void: body.set_pose(P[s], 110); body.position.y = .12 + sin(st * 9) * .03; heat = minf(1, st); fade = 1; _paint()
+func hand() -> Vector3: return body.skel.global_transform * body.skel.get_bone_global_pose(body.bones["hand.r"]).origin
 
 func weak_move(dt: float) -> void:
 	heat = 0; fade = 1; body.set_pose(P.weak, 40); body.position.y = -.25 + sin(st * 3) * .04; face(to_player(), dt, 3); _paint()

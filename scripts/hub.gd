@@ -27,7 +27,7 @@ func _ready() -> void:
 	hero = HunterModel.new(); hero.position.y = .16; hero.rotation.y = -.22; add_child(hero)
 	var i := 0
 	for id in ["observer", "bride", "gravedigger"]: _cell(id, Vector3(-2.3 + i * 2.5, 0, -5.4)); i += 1
-	Mats.prop("crates_stacked", self, Vector3(5.6, 0, -1.4), -.5, 1, false, Color(.5, .55, .65)); Mats.prop("table_medium_long", self, Vector3(4.3, 0, -.2), -.9, 1.3, false, Color(.4, .42, .5)); Mats.prop("shelf_A_big", self, Vector3(-7, 1.7, -2), PI / 2, 1.8, false, Color(.4, .42, .5)); var g := HunterModel.make_gun("shotgun"); g.position = Vector3(4.2, 1.42, 0); g.rotation = Vector3(0, .6, PI / 2); add_child(g)
+	Mats.prop("crates_stacked", self, Vector3(5.6, 0, -1.4), -.5, 1, false, Color(.5, .55, .65)); Mats.prop("table_medium_long", self, Vector3(4.3, 0, -.2), -.9, 1.3, false, Color(.4, .42, .5)); Mats.prop("shelf_A_big", self, Vector3(-7, 1.7, -2), PI / 2, 1.8, false, Color(.4, .42, .5)); var g := Guns.make("shotgun"); g.position = Vector3(4.2, 1.42, 0); g.rotation = Vector3(0, .6, PI / 2); add_child(g)
 	cam = Camera3D.new(); cam.fov = 48; add_child(cam); cam.current = true; cam.position = cp; cam.look_at(ct); _ui(); Sfx.music("loop_bunker"); show_tab("mission"); if result: _results()
 	create_tween().tween_callback(func(): hero.shot("cast", 1.0)).set_delay(.8)
 
@@ -86,11 +86,11 @@ func _arsenal() -> void:
 		var u: Dictionary = Game.UPGRADES[id]; var r := Ui.row(); body.add_child(r); var x := Ui.col(0); x.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(x); var hh := Ui.row(); x.add_child(hh); hh.add_child(Ui.label(u.name, 20)); hh.add_child(Ui.pips(Game.up_lv[id], Game.MAX_LV, Game.COL.tech)); x.add_child(Ui.para(u.desc, 16)); if Game.up_lv[id] < Game.MAX_LV: _buy(r, "+1", Game.up_cost(id), Game.credits, Game.COL.gold, Game.buy_up.bind(id))
 
 func _powers() -> void:
-	body.add_child(Ui.label("PODERES ABSORVIDOS", 30, Color.WHITE, true)); body.add_child(Ui.para("Poderes vêm das entidades. Cada uso aumenta a corrupção: mais dano, mais risco.", 19))
+	body.add_child(Ui.label("PODERES", 30, Color.WHITE, true)); body.add_child(Ui.para("Poderes das entidades aumentam a corrupção. Os de luz limpam. A primeira captura de cada entidade fortalece o poder dela.", 19))
 	for id in Game.POWERS:
-		var p: Dictionary = Game.POWERS[id]; var lv: int = Game.power_lv[id]; var c: Color = Game.ENTITIES[p.from].color; var v: Control = _card(c if lv else Color(.4, .44, .55))[1]; var r := Ui.row(); v.add_child(r); r.add_child(Ui.label(p.name if lv else "PODER SELADO", 24, c if lv else Game.COL.dim)); r.add_child(Ui.grow()); r.add_child(Ui.pips(lv, Game.MAX_LV, c))
+		var p: Dictionary = Game.POWERS[id]; var lv: int = Game.power_lv[id]; var c: Color = Game.ENTITIES[p.from].color if p.from else p.color; var v: Control = _card(c if lv else Color(.4, .44, .55))[1]; var r := Ui.row(); v.add_child(r); r.add_child(Ui.label(p.name if lv else "PODER SELADO", 24, c if lv else Game.COL.dim)); r.add_child(Ui.grow()); r.add_child(Ui.pips(lv, Game.MAX_LV, c))
 		if lv == 0: v.add_child(Ui.para("Capture " + Game.ENTITIES[p.from].name + " para absorver.", 19)); continue
-		v.add_child(Ui.para(p.desc, 18)); var r2 := Ui.row(); v.add_child(r2); r2.add_child(Ui.label("Energia %d   Corrupção +%d   Força x%.2f" % [p.cost, p.corr, Game.power_mult(id)], 17)); r2.add_child(Ui.grow()); if lv < Game.MAX_LV: _buy(r2, "MELHORAR", Game.power_cost(id), Game.essence, Game.COL.soul, Game.buy_power.bind(id))
+		v.add_child(Ui.para(p.desc, 18)); var r2 := Ui.row(); v.add_child(r2); r2.add_child(Ui.label("Energia %d   Corrupção %+d   Força x%.2f" % [p.cost, p.corr, Game.power_mult(id)], 17)); r2.add_child(Ui.grow()); if lv < Game.MAX_LV: _buy(r2, "MELHORAR", Game.power_cost(id), Game.essence, Game.COL.soul, Game.buy_power.bind(id))
 	var d: Control = _card(Game.COL.evil)[1]; d.add_child(Ui.label("Forma do Vazio (suprema)", 24, Game.COL.evil)); d.add_child(Ui.para("A partir de 76% de corrupção você pode se transformar. Em 100% acontece sozinho. Depois, seu corpo fica vulnerável.", 18))
 
 func _cells() -> void:
@@ -104,7 +104,7 @@ func _results() -> void:
 	v.add_child(Ui.label({ win = "O COVEIRO CAIU", extract = "EXTRAÇÃO SEGURA", dead = "VOCÊ FOI LEVADO" }[r.how], 40, k, true)); var s: Dictionary = r.stats; var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 60); v.add_child(g)
 	for x in [["Créditos", "+%d" % r.credits, Game.COL.gold], ["Essência", "+%d" % r.essence, Game.COL.soul], ["Capturas", str(s.caps), Color.WHITE], ["Destruídos", str(s.kills), Color.WHITE], ["Selos", "%d/3" % r.seals, Color.WHITE], ["Tempo", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60], Color.WHITE]]: g.add_child(Ui.label(x[0], 23, Game.COL.dim)); g.add_child(Ui.label(x[1], 23, x[2]))
 	if r.lost > 0: v.add_child(Ui.para("Ao cair, você perdeu %d créditos. Extrair antes garante tudo." % r.lost, 20, Game.COL.evil))
-	for u in r.unlocked: v.add_child(Ui.label("Novo poder: " + Game.POWERS[u].name, 23, Game.COL.soul))
+	for u in r.unlocked: v.add_child(Ui.label("Poder fortalecido: " + Game.POWERS[u].name, 23, Game.COL.soul))
 	if r.next: v.add_child(Ui.label("Ameaça %d liberada" % Game.threat_max, 23, Game.COL.evil))
 	v.add_child(Ui.button("CONTINUAR", func(): bg.queue_free(); show_tab("arsenal" if Game.credits >= Game.weapon_cost(Game.weapon) else "mission"), k, 26, true)); Sfx.play("reward" if r.how != "dead" else "lock", .8)
 

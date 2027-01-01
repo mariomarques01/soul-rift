@@ -33,6 +33,17 @@ var state := "idle"
 var st := 0.0
 var spawn_t := 0.0
 var tint := Color.WHITE
+var bound_t := 0.0        # preso pelas correntes de luz
+var hover := 0.0
+var burn := 0.0
+var burn_n := 0.0
+var pure := false         # morreu purificado
+var roam_t := 0.0         # assombração livre: some sozinha depois deste tempo
+var rise := 0.0           # surge do chão
+var tk := randf_range(5, 9) # espera até a próxima telecinese
+var tk_kind := ""
+var line: Tether
+var voice_t := randf_range(2, 5)
 
 func setup(m: Node, p: Node3D, pos: Vector3) -> void:
 	mission = m; player = p; position = pos; home = pos; add_to_group("foes")
@@ -49,7 +60,8 @@ func hit(amount: float, dir: Vector3, crit := false, knock := 0.0) -> void:
 	if exposed > 0: amount *= 1.5
 	hp -= amount; flash = 1.0; push += Vector3(dir.x, 0, dir.z).normalized() * knock
 	Fx.number(center() + Vector3(0, height * 0.4, 0), str(int(round(amount))), Game.COL.gold if crit or exposed > 0 else Color.WHITE, 1.3 if crit else 0.9)
-	Sfx.at("crit" if crit else "hit", global_position, 0.8)
+	Sfx.at("crit" if crit else "hit", global_position, 1.0)
+	if state == "seize" and knock >= 1.5: _unline(); go("recover"); exposed = 1.3; tk = 6
 	on_hit(amount, knock)
 	if can_capture and real and not weak and hp <= hp_max * WEAK_AT and hp > -hp_max * 0.25:
 		_weaken()
@@ -73,11 +85,30 @@ func die(was_captured: bool) -> void:
 	if was_captured:
 		Sfx.play("reward", 0.9); Fx.ring(global_position, Game.COL.soul, 4.0, 0.7, 1.5); Fx.flash(center(), Game.COL.soul, 6, 9, 0.4)
 	else:
-		Sfx.at("ghost_die", global_position, 0.8); Fx.spark(center(), tint, 1.2, 0.6); Fx.flash(center(), tint, 4, 7, 0.3)
+		Sfx.at("ghost_die", global_position, 1.2); Fx.spark(center(), tint, 1.2, 0.6); Fx.flash(center(), tint, 4, 7, 0.3)
 	gone.emit(self, was_captured); _death_anim(was_captured)
 
+## Golpe de luz: queima metade da alma; se ela já estava fraca, liberta de vez.
+func purify(a: float) -> void:
+	if not alive: return
+	bound_t = 0
+	if not real or weak or hp - a <= 0 and can_capture or hp <= a: pure = true; die(false)
+	else: hit(a, Vector3.ZERO, true)
+func bind(v: float) -> void:
+	if can_capture or not real: bound_t = maxf(bound_t, v); if state in ["seize", "hold", "wind", "lunge", "scream", "cast"]: go("recover")
+## Vai embora sem ser derrotada.
+func leave() -> void:
+	if not alive: return
+	alive = false; remove_from_group("foes"); _unline(); Sfx.at(["laugh", "whisper", "cry"].pick_random(), global_position, 1.2); if mat: var t := create_tween(); t.tween_method(func(v): mat.set_shader_parameter("dissolve", v), 0.0, 1.0, .9); t.tween_callback(queue_free)
+	else: queue_free()
+func _unline() -> void: if line: line.queue_free(); line = null
+
 func _death_anim(c: bool) -> void:
-	var t := create_tween().set_parallel()
+	_unline(); var t := create_tween().set_parallel()
+	if pure: # sobe na luz
+		Fx.pillar(global_position * Vector3(1, 0, 1) + Vector3.UP * home.y, Rites.GOLD, 1.3, 7, 1.5); t.tween_property(self, "position:y", position.y + 2.6, 1.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		if mat: t.tween_method(func(v): mat.set_shader_parameter("add_col", Vector3(1, .8, .45) * v), 0.0, .9, .7); t.tween_method(func(v): mat.set_shader_parameter("dissolve", v), 0.0, 1.0, 1.25)
+		t.chain().tween_callback(queue_free); return
 	if c:
 		t.tween_property(self, "scale", Vector3.ONE * 0.05, 0.35).set_ease(Tween.EASE_IN); t.tween_property(self, "global_position", player.global_position + Vector3.UP * 1.2, 0.35)
 	elif mat: t.tween_method(func(v): mat.set_shader_parameter("dissolve", v), 0.0, 1.0, 0.7)
@@ -93,17 +124,58 @@ func _physics_process(dt: float) -> void:
 	if spawn_t > 0:
 		spawn_t -= dt
 		if mat: mat.set_shader_parameter("dissolve", clampf(spawn_t / 0.9, 0, 1))
-		if spawn_t <= 0 and mat: mat.set_shader_parameter("dissolve", 0.0)
+		if rise > 0: position.y = home.y - 2.4 * clampf(spawn_t / .9, 0, 1)
+		if spawn_t <= 0: rise = 0; if mat: mat.set_shader_parameter("dissolve", 0.0)
 		return
+	_ambient(dt); if not alive: return
 	if push.length() > 0.05: position += push * dt * 5.0; push = push.lerp(Vector3.ZERO, minf(1, dt * 7))
 	if weak:
 		weak_t -= dt
 		if weak_t <= 0: weak = false; hp = hp_max * 0.45; cap = 0; can_capture = true; go("idle"); Fx.ring(global_position, Game.COL.evil, 2.5)
 		else: weak_move(dt)
-	elif stun <= 0: think(dt * 1.0)
+	elif bound_t > 0: weak_move(dt)
+	elif stun <= 0 and not _telekinesis(dt): think(dt * 1.0)
 	if bounds > 0:
 		var d := position - home; d.y = 0
 		if d.length() > bounds: position = home + d.normalized() * bounds + Vector3(0, position.y - home.y, 0)
+
+## Voz, queimadura, tempo de visita e altura das correntes.
+func _ambient(dt: float) -> void:
+	bound_t = maxf(0, bound_t - dt); voice_t -= dt; tk -= dt
+	if (can_capture or not real) and (bound_t > 0 or hover > .01): hover = move_toward(hover, .85 if bound_t > 0 else 0.0, dt * 2.2); position.y = home.y + hover
+	if voice_t <= 0 and real and can_capture: voice_t = randf_range(4.5, 9); Sfx.at((["growl", "breath", "whisper"] if id == "observer" else ["cry", "whisper", "laugh"]).pick_random(), center(), .9, .9 if id == "observer" else 1.0)
+	if burn > 0:
+		burn -= dt; burn_n -= dt
+		if burn_n <= 0: burn_n = .5; Fx.spark(center() + Vector3(randf_range(-.3, .3), randf_range(-.6, .6), 0), Color(1, .5, .15), .7, 1.2); Fx.flash(center(), Color(1, .5, .2), 2.5, 5, .3); hit(6.0 + hp_max * .02, Vector3.ZERO)
+	if roam_t > 0 and alive and not weak and bound_t <= 0 and state != "hold": roam_t -= dt; if roam_t <= 0: leave()
+
+## Telecinese: estende a mão (aviso), agarra o caçador à distância e o mantém no ar, ou o arremessa.
+func _telekinesis(dt: float) -> bool:
+	if not real or not can_capture or mission == null: return false
+	var d := to_player(); var L := d.length()
+	if state in ["idle", "stalk"] and tk <= 0 and L > 2.6 and L < 11 and player.grip.is_empty() and not player.locked and not player.rites.busy():
+		if not player.clear_line(global_position + Vector3.UP * 1.7, player.global_position + Vector3.UP * 1.6): return false
+		tk = randf_range(11, 17) / speed_k; tk_kind = ["push", "lift", "choke"].pick_random() if id == "observer" else ["push", "lift", "lift", "choke"].pick_random(); go("seize"); Sfx.at("charge", global_position, 1.3, .8); mission.on_seize(self, tk_kind); if line == null: line = Tether.new(); add_child(line)
+	if state == "seize":
+		face(d, dt, 9); tk_pose("seize"); var k := clampf(st / .95, 0, 1); var a := hand(); var b: Vector3 = player.global_position + Vector3.UP * 1.25
+		line.link(a, a.lerp(b, k), tint.lerp(Color(1, .2, .3), k * .6), 3, .16 + .1 * k, .016 + .014 * k, false, dt)
+		if st >= .95:
+			if tk_kind == "push":
+				_unline(); Sfx.play("push", 1); Fx.ring(global_position, tint, 7, .45, 1.8); for i in 4: Fx.sound_ring(global_position + Vector3.UP * 1.4, d.normalized(), i * .05)
+				if L < 11.5: player.shove(d.normalized(), 19, dmg(10))
+				go("recover"); exposed = .8
+			elif L < 12 and player.clear_line(global_position + Vector3.UP * 1.7, player.global_position + Vector3.UP * 1.6) and player.seize(self, tk_kind): go("hold"); Sfx.play("push", .6, 1.4)
+			else: _unline(); go("recover"); exposed = 1.4
+		return true
+	if state == "hold":
+		face(d, dt, 9); tk_pose("hold"); var neck: Vector3 = player.throat()
+		if line: line.link(hand(), neck, tint, 6, .20, .020, false, dt)
+		if player.grip.is_empty() or player.grip.by != self: _unline(); go("recover"); exposed = 1.0
+		return true
+	if line: _unline()
+	return false
+func hand() -> Vector3: return center() + global_basis.z * .7 + Vector3.UP * .25
+func tk_pose(_s: String) -> void: pass
 
 func weak_move(_dt: float) -> void: pass
 func think(_dt: float) -> void: pass

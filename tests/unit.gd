@@ -1,10 +1,16 @@
 extends Node
+class Stub extends Mission:
+	func _ready() -> void: pass
+	func _physics_process(_d: float) -> void: pass
+	func _process(_d: float) -> void: pass
+	func perfect_dodge() -> void: pass
+	func power_used(_b: String) -> void: pass
 ## Regras, progresso salvo e mapas. Sai com código 1 se algo falhar.
 var bad := 0
 func ok(c: bool, s: String) -> void:
 	if not c: bad += 1; printerr("FALHOU: ", s)
 func _ready() -> void:
-	Game.persist = false; _save(); _economy(); await _maps(); await _foes(); print("unit: ", "OK" if bad == 0 else "%d falhas" % bad); get_tree().quit(1 if bad else 0)
+	Game.persist = false; _save(); _economy(); await _maps(); await _foes(); await _touch(); print("unit: ", "OK" if bad == 0 else "%d falhas" % bad); get_tree().quit(1 if bad else 0)
 func _save() -> void:
 	Game.credits = 321; Game.power_lv.blink = 3; Game.notes = [1.0, 4.0]; Game.opt.sens = 1.7; var d = JSON.parse_string(JSON.stringify(Game.snapshot())); Game.credits = 0; Game.power_lv.blink = 0; Game.opt.sens = 1.0; Game.restore(d)
 	ok(Game.credits == 321 and Game.power_lv.blink == 3 and is_equal_approx(Game.opt.sens, 1.7), "salvar e carregar")
@@ -26,4 +32,30 @@ func _foes() -> void:
 		var f: Foe = c.new(); add_child(f); f.setup(null, p, Vector3(3, 0, 0)); f.spawn_t = 0; f.gone.connect(func(_x, cap): r.append(cap)); f.hit(f.hp * .8, Vector3.ZERO); ok(f.weak and f.alive, "enfraquece"); var h := f.hp; f.hit(1, Vector3.ZERO); ok(f.hp < h, "fraco ainda leva dano")
 		for i in 130: f.capture_tick(1 / 60.0, .62)
 	ok(r == [true, true], "captura conclui")
+	ok(Game.power_lv.purify >= 1 and Game.power_lv.dome >= 1, "poderes de luz liberados")
+	# telecinese: prende, solta tocando rápido, redoma impede
+	p.iframe = 0; var g: Foe = Observer.new(); add_child(g); g.setup(null, p, Vector3(4, 0, 0)); g.spawn_t = 0; g.state = "hold"; ok(p.seize(g, "choke") and p.grip.kind == "choke", "agarra"); var v0 := p.hp
+	for i in 12: p._gripped(1 / 60.0)
+	ok(p.hp < v0, "estrangulamento tira vida"); p.mission = Stub.new()
+	for i in 40:
+		if p.grip: p.was = { free = i % 2 == 1 }; p.cmd.free = i % 2 == 0; p._gripped(1 / 60.0)
+	ok(p.grip.is_empty() and g.state == "recover", "tocar rápido solta"); p.cmd.free = false; p.was = {}
+	p.iframe = .3; g.state = "hold"; ok(not p.seize(g, "lift"), "esquiva escapa"); p.iframe = 0; p.rites.dome_t = 3; p.rites.dome = MeshInstance3D.new(); add_child(p.rites.dome); p.rites.dome.global_position = p.global_position; ok(not p.seize(g, "lift") and not p.shove(Vector3.FORWARD, 9, 5), "redoma protege"); p.rites.dome_t = 0
+	var hp := g.hp; g.purify(g.hp_max * .5); ok(g.alive and g.hp < hp, "purificar fere"); g.purify(g.hp_max); ok(not g.alive and g.pure, "purificar liberta"); p.rites.charge = 95; p.rites.add(9); ok(p.rites.charge == 100, "carga do tiro especial"); p.mission = null; p.hp = p.hp_max
 	p.corruption = 95; p.add_corruption(10); ok(p.demon > 0, "100% transforma"); p.demon = .001; p._timers(.1); ok(p.crash > 0 and p.corruption < 30, "depois fica vulnerável"); p.iframe = 0; var v := p.hp; p.hurt(10, Vector3.ZERO); ok(is_equal_approx(v - p.hp, 15), "vulnerável leva 1,5x"); p.iframe = .3; v = p.hp; p.hurt(10, Vector3.ZERO); ok(p.hp == v, "esquiva protege")
+
+func _ev(h: Hud, id: int, p: Vector2, on: bool) -> void: var e := InputEventScreenTouch.new(); e.index = id; e.position = p; e.pressed = on; h._input(e)
+func _drag(h: Hud, id: int, p: Vector2, r: Vector2) -> void: var e := InputEventScreenDrag.new(); e.index = id; e.position = p; e.relative = r; h._input(e)
+## Dedos na tela: um só dedo mira e atira; tocar e segurar PURIFICAR fazem coisas diferentes.
+func _touch() -> void:
+	Game.opt.autofire = false; var m := Mission.new(); m.fixed_seed = 3; add_child(m); var h := m.hud; var p := m.player; h.touch = true; m.haunt_t = 999; m.scares.calm = 999; await get_tree().create_timer(.5).timeout
+	var f := h.pos_of("fire"); var y := p.yaw; var am := p.ammo; _ev(h, -7, f, true)
+	for i in 12: _drag(h, -7, f + Vector2(-9 * i, 0), Vector2(-9, 0)); await get_tree().physics_frame
+	ok(p.yaw > y + .2 and p.ammo < am, "botão de tiro mira e atira com o mesmo dedo"); _ev(h, -7, f, false); await get_tree().physics_frame; await get_tree().physics_frame; ok(not p.cmd.fire, "soltar para de atirar")
+	y = p.yaw; f.x = h.size.x - 8; _ev(h, 2, h.pos_of("fire"), true); _drag(h, 2, f, Vector2.ZERO); await get_tree().create_timer(.4).timeout; ok(p.yaw < y - .3, "borda da tela continua girando"); _ev(h, 2, f, false)
+	for a in h.B: for b in h.B: if a != b: ok(h.pos_of(a).distance_to(h.pos_of(b)) > (h.rad(a) + h.rad(b)) * 1.05, "botões %s e %s separados" % [a, b])
+	h.haunted = 1; var q := h.pos_of("purify"); var g := m.spawn("observer", p.global_position - p.cam.global_basis.z * Vector3(1, 0, 1) * 4, p.global_position, 0); g.spawn_t = 0; g.tk = 99; g.stun = 99; await get_tree().physics_frame
+	_ev(h, 1, q, true); await get_tree().create_timer(.1).timeout; _ev(h, 1, q, false); await get_tree().create_timer(.1).timeout; ok(p.rites.kind == "purify" and p.rites.dome_t <= 0, "toque purifica"); await get_tree().create_timer(1.6).timeout
+	p.energy = 100; h.haunted = 1; _ev(h, 1, q, true); await get_tree().create_timer(.9).timeout; _ev(h, 1, q, false); ok(p.rites.dome_t > 0, "segurar abre o círculo"); await get_tree().create_timer(1.0).timeout
+	p.energy = 100; var z := p.global_position; var d := h.pos_of("dodge"); for i in 2: _ev(h, 4, d, true); await get_tree().create_timer(.06).timeout; _ev(h, 4, d, false); await get_tree().create_timer(.06).timeout
+	ok(p.cds.blink > 0, "dois toques na esquiva saltam"); ok(z != p.global_position, "salto desloca"); m.queue_free()

@@ -5,8 +5,8 @@ class_name Scares extends Node
 const ALL := ["jump", "fake", "double", "background", "mirror", "silent", "delayed", "psycho", "environment", "fourth"]
 const LOUD := ["jump", "double", "delayed"]
 var m: Mission
-var calm := 16.0          # segundos até poder assustar de novo
-var loud := 30.0          # os sustos fortes têm espera própria
+var calm := 9.0          # segundos até poder assustar de novo
+var loud := 14.0          # os sustos fortes têm espera própria
 var last := ""
 var used := {}
 var busy := false
@@ -18,7 +18,7 @@ var face: TextureRect
 
 func _process(dt: float) -> void:
 	if m.over or m.stage != "mansion" or m.switching: return
-	if m.fighting or m.player.combat_t > 0 or m.player.dead or _near(): calm = maxf(calm, 7.0); return
+	if m.fighting or m.player.combat_t > 0 or m.player.dead or _near(): calm = maxf(calm, 4.0); return
 	calm -= dt; loud -= dt; _mirror()
 	if calm <= 0 and not busy: play(pick())
 
@@ -41,8 +41,8 @@ func play(k: String) -> void:
 	busy = true; var r = await call("_" + k); busy = false
 	if not is_instance_valid(m) or m.over: return
 	if r == false: calm = 2.5; return
-	last = k; used[k] = used.get(k, 0) + 1; log.append(k); calm = randf_range(13, 26) * (.7 if Game.corruption_tier(m.player.corruption) >= 2 else 1.0)
-	if k in LOUD: loud = randf_range(55, 90)
+	last = k; used[k] = used.get(k, 0) + 1; log.append(k); calm = randf_range(9, 17) * (.7 if Game.corruption_tier(m.player.corruption) >= 2 else 1.0)
+	if k in LOUD: loud = randf_range(28, 48)
 
 # ---- apoio
 func _wait(t: float) -> void: await get_tree().create_timer(t, false).timeout
@@ -88,6 +88,50 @@ func _slam_face(k: String, silent := false) -> void:
 	var w := s.create_tween(); w.tween_property(s, "global_position", s.global_position - f * .95, .14).set_ease(Tween.EASE_IN); await _wait(.5); vanish(s, .2); await _wait(.25)
 func _buzz(ms: int) -> void: if m.hud.touch: Input.vibrate_handheld(ms)
 
+# ---- assombrações: o susto termina em um fantasma de verdade
+const ENTRIES := ["face", "behind", "floor", "wall", "dark", "knock"]
+var entry := ""
+func haunt(force := "") -> void:
+	busy = true; var o := ENTRIES.filter(func(e): return e != entry and (Game.opt.scares == 2 or not e in ["face", "dark"])); entry = force if force else ("behind" if Game.opt.scares < 2 else ["face", "dark"].pick_random()) if m.haunts == 0 else o.pick_random()
+	if Game.opt.scares == 0: entry = "wall"
+	var k := kind(); log.append("h:" + entry); await call("_h_" + entry, k); busy = false; if is_instance_valid(m): calm = maxf(calm, 8)
+func _roar(f: Foe, v := 1.0) -> void:
+	if f == null: return
+	Sfx.at("scream" if f is Bride else "roar", f.center(), 1.6 * v, 1.0 if f is Bride else 1.35)
+## Salta na câmera e continua ali.
+func _h_face(k: String) -> void:
+	Sfx.duck(1.8); await _wait(1.1); if not _ok(): return
+	await _slam_face(k); if not _ok(): return
+	var s = spot([0, 35, -35].pick_random(), 4.5); if s == null: s = spot(180, 3.5)
+	if s != null: m.haunt_with(k, s)
+## Respiração na nuca. Ele já está atrás.
+func _h_behind(k: String) -> void:
+	Sfx.duck(2.0); var s = spot(180, 2.6); Sfx.at("breath", s if s != null else m.player.global_position, 2.2); await _wait(1.5); if not _ok(): return
+	s = spot(180, 2.9); if s == null: s = spot(90, 3)
+	if s == null: return
+	var f := m.haunt_with(k, s); if f: Sfx.play("sting", .8); _roar(f); m.threat_behind(f); Fx.kick(.5); _buzz(120)
+## Mãos, depois o corpo: sai do assoalho.
+func _h_floor(k: String) -> void:
+	var s = spot([0, 25, -25].pick_random(), 3.6); if s == null: await _h_wall(k); return
+	Sfx.at("creak", s, 1.8, .7); Fx.sigil(s, Game.COL.evil, 1.5, 2.0, 1.0); await _wait(1.0); if not _ok(): return
+	var f := m.haunt_with(k, s, true); if f: Sfx.at("slam", s, 1.6); _roar(f); Fx.spark(s + Vector3.UP * .2, Color(.5, .4, .35), 1.6, .8); Fx.kick(.6); _buzz(120)
+## Ri do outro lado e atravessa a parede correndo.
+func _h_wall(k: String) -> void:
+	var a: float = m.player.yaw + [PI / 2, -PI / 2, .7, -.7].pick_random(); var p := m.player.global_position + Vector3(-sin(a), 0, -cos(a)) * 9.5; Sfx.at("laugh", p, 2.2); await _wait(1.7); if not _ok(): return
+	p = m.player.global_position + Vector3(-sin(a), 0, -cos(a)) * 8.5; var f := m.haunt_with(k, p); if f: f.spawn_t = .5; _roar(f); m.flicker()
+## A luz morre. Quando volta, ele está na sua frente e já te ergue do chão.
+func _h_dark(k: String) -> void:
+	Sfx.play("door_slam", 1); lights(false); Sfx.duck(3); await _wait(.9); Sfx.play("breath", 1); await _wait(1.3); if not _ok(): lights(true); return
+	var s = spot(0, 3.4); if s == null: s = spot(180, 3)
+	var f: Foe = m.haunt_with(k, s) if s != null else null; lights(true)
+	if f: f.spawn_t = .25; f.tk = .1; Sfx.play("sting", 1, 1, 0); _roar(f, .8); Fx.kick(.9); m.hud.glitch = .3; _buzz(200)
+## Três batidas. Você espera a quarta.
+func _h_knock(k: String) -> void:
+	var s = spot([120, -120].pick_random(), 5); Sfx.at("knock", s if s != null else m.player.global_position, 2.2); await _wait(3.2); if not _ok(): return
+	if Game.opt.scares == 2: Sfx.play("glass", .8); await _slam_face(k)
+	if not _ok(): return
+	s = spot([160, -160].pick_random(), 3.6); if s != null: var f := m.haunt_with(k, s); if f: _roar(f, .7); m.threat_behind(f)
+
 # ---- as dez técnicas
 ## 1. Entidade repentina com som intenso, depois de um instante de silêncio total.
 func _jump() -> Variant:
@@ -121,6 +165,7 @@ func _mirror() -> void:
 	if mirror == null: return
 	var cam: Camera3D = mirror.get_meta("cam"); var vp: SubViewport = mirror.get_meta("vp"); var d := mirror.global_position - m.player.global_position; var near := d.length() < 6.5 and mirror.is_visible_in_tree() and d.normalized().dot(-m.player.aim_back()) > .25
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if near else SubViewport.UPDATE_DISABLED
+	m.player.double.visible = near
 	if not near: return
 	var n := mirror.global_basis.z; var c := m.player.cam.global_position; var o := mirror.global_position; var rc := c - 2 * n * (c - o).dot(n); cam.global_position = rc; cam.look_at(rc + n, Vector3.UP)
 	# janela do espelho como tronco deslocado
@@ -137,7 +182,7 @@ func make_mirror(k: Vector2i) -> void:
 	if wall == null: return
 	mirror = Node3D.new(); r.node.add_child(mirror); mirror.position = Vector3(wall.x, 0, wall.y) * (Mansion.S / 2 - .30) + Vector3.UP * 1.45; mirror.rotation.y = atan2(-wall.x, -wall.y); var gold := Mats.solid(Color(.42, .30, .12), .35, .6); var S := MIRROR
 	for x in [-1, 1]: Mats.box(Vector3(.13, S.y + .26, .12), gold, Vector3(x * (S.x / 2 + .06), 0, 0), mirror); Mats.box(Vector3(S.x + .26, .13, .12), gold, Vector3(0, x * (S.y / 2 + .06), 0), mirror)
-	Mats.sphere(.16, gold, Vector3(0, S.y / 2 + .2, 0), mirror); var vp := SubViewport.new(); vp.size = Vector2i(260, 400) if Game.opt.quality == 0 else Vector2i(390, 600); vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; mirror.add_child(vp); var cam := Camera3D.new(); cam.cull_mask = 0xFFFFF; vp.add_child(cam); cam.current = true; m.player.cam.cull_mask = 0xFFFFF & ~(1 << 10)
+	Mats.sphere(.16, gold, Vector3(0, S.y / 2 + .2, 0), mirror); var vp := SubViewport.new(); vp.size = Vector2i(260, 400) if Game.opt.quality == 0 else Vector2i(390, 600); vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; mirror.add_child(vp); var cam := Camera3D.new(); cam.cull_mask = 0xFFFFF & ~(1 << 11); vp.add_child(cam); cam.current = true
 	var q := QuadMesh.new(); q.size = S; var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.albedo_texture = vp.get_texture(); mt.albedo_color = Color(.72, .80, .86); mt.uv1_scale = Vector3(-1, 1, 1); mt.uv1_offset = Vector3(1, 0, 0); mt.texture_repeat = true; Mats.mesh(q, mt, Vector3(0, 0, .03), mirror); mirror.set_meta("cam", cam); mirror.set_meta("vp", vp)
 	for c in r.node.get_children(): for p in c.get_children(): if p is Node3D and p.scene_file_path.contains("pictureframe") and absf(c.position.x - wall.x * 5.9) < .1 and absf(c.position.z - wall.y * 5.9) < .1: p.queue_free()
 ## 6. Está ali, parada, sem nenhum som. Só se vê ao olhar.
@@ -158,7 +203,7 @@ func _delayed() -> Variant:
 ## 8. A casa mente: passos a mais, nome de sala errado, vida que parece cair, quadro que mudou.
 func _psycho() -> Variant:
 	match randi() % 4:
-		0: for i in 7: Sfx.at("step", m.player.global_position + m.player.aim_back() * (4.5 - i * .5), 3.2, .8); await _wait(.42 - i * .02)
+		0: for i in 7: Sfx.at("step", m.player.global_position + m.player.aim_back() * (4.5 - i * .5), 2.6, .8); await _wait(.42 - i * .02)
 		1: m.hud.place(["Você já esteve aqui", "Seu quarto", "Sala 303", "Não vire"].pick_random())
 		2: m.hud.lie = 2.2; Sfx.play("heart", .8)
 		3: # a sala que você acabou de deixar não é a mesma
@@ -169,7 +214,7 @@ func _psycho() -> Variant:
 func _environment() -> Variant:
 	match randi() % 4:
 		0: m.flicker()
-		1: lights(false); Sfx.play("lock", .7, .6); await _wait(1.6); lights(true); Sfx.play("creak", .6)
+		1: lights(false); Sfx.play("door_slam", .8, .9); await _wait(1.6); lights(true); Sfx.play("creak", .6)
 		2:
 			var n := 0
 			for c in m.mansion.rooms[m.room].node.get_children():
@@ -177,7 +222,7 @@ func _environment() -> Variant:
 					n += 1; var y: float = c.position.y; var r: Vector3 = c.rotation; var w: Tween = c.create_tween(); w.tween_property(c, "position:y", y + randf_range(.7, 1.3), 2.2).set_trans(Tween.TRANS_SINE); w.parallel().tween_property(c, "rotation", r + Vector3(.5, .8, .4), 2.2); w.tween_interval(.4); w.tween_property(c, "position:y", y, .18).set_ease(Tween.EASE_IN); w.parallel().tween_property(c, "rotation", r, .18); w.tween_callback(func(): Sfx.play("slam", .7, 1.6); Fx.kick(.3))
 			if n == 0: return false
 			Sfx.play("whisper", .8, .7)
-		3: for d in m.mansion.rooms[m.room].doors: Sfx.at("slam", m.mansion.center(m.room) + Vector3(d.x, 0, d.y) * 6, 1.3, 1.2); await _wait(.28)
+		3: for d in m.mansion.rooms[m.room].doors: Sfx.at("door_slam", m.mansion.center(m.room) + Vector3(d.x, 0, d.y) * 6, 1.3, 1.2); await _wait(.28)
 	return true
 ## 10. A entidade mexe no próprio jogo. Curto, e nunca toca no progresso salvo.
 func _fourth() -> Variant:

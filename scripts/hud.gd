@@ -2,9 +2,12 @@ class_name Hud extends Control
 ## Tudo que aparece na missão e a leitura de toque, teclado e mouse.
 
 const B := { # deslocamento a partir do canto inferior direito, raio
-	fire = [Vector2(-170, -165), 64.0], melee = [Vector2(-308, -92), 44.0], dodge = [Vector2(-66, -78), 46.0], reload = [Vector2(-62, -196), 32.0],
-	blink = [Vector2(-318, -208), 42.0], burst = [Vector2(-232, -304), 42.0], demon = [Vector2(-106, -312), 46.0], use = [Vector2(-462, -138), 56.0] }
-const KEYS := { melee = "F", dodge = "ESPAÇO", reload = "R", blink = "Q", burst = "E", demon = "G", use = "C" }
+	fire = [Vector2(-204, -176), 76.0], dodge = [Vector2(-70, -84), 48.0], use = [Vector2(-388, -100), 54.0],
+	special = [Vector2(-376, -256), 50.0], purify = [Vector2(-236, -364), 50.0], power = [Vector2(-82, -312), 42.0] }
+const GHOST := ["special", "purify"] # só aparecem com um fantasma por perto
+const KEYS := { dodge = "ESPAÇO", use = "C", special = "V", purify = "1", power = "E" }
+const HOLD := .36         # segurar PURIFICAR abre o círculo; tocar lança as correntes
+const DOUBLE := .32       # dois toques na esquiva: salto fantasma
 var player: Player
 var mission: Mission
 var touch := false
@@ -39,11 +42,12 @@ var t := 0.0
 var lie := 0.0            # susto: a barra de vida mente
 var fourth := ""          # susto: a entidade mexe na interface
 var fourth_t := 0.0
-var fps_low := 0.0
+var haunted := 0.0         # fantasma perto: mostra os poderes de purificação
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; touch = DisplayServer.is_touchscreen_available()
 	overlay = ColorRect.new(); overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT); overlay.mouse_filter = MOUSE_FILTER_IGNORE; overlay.show_behind_parent = true; om = ShaderMaterial.new(); om.shader = load("res://shaders/screen.gdshader"); overlay.material = om; add_child(overlay)
+	wrect = ColorRect.new(); wrect.set_anchors_and_offsets_preset(PRESET_FULL_RECT); wrect.mouse_filter = MOUSE_FILTER_IGNORE; wrect.show_behind_parent = true; wm = ShaderMaterial.new(); wm.shader = load("res://shaders/warp.gdshader"); wrect.material = wm; wrect.visible = false; add_child(wrect)
 	pause = PauseMenu.new(); pause.hud = self; pause.visible = false; get_parent().add_child.call_deferred(pause)
 	if not touch: _mouse(true)
 
@@ -56,20 +60,32 @@ func _notification(w: int) -> void:
 
 func open_pause() -> void:
 	if bot or mission.over or not is_inside_tree() or get_tree().paused: return
-	btn_ids.clear(); down.clear(); stick_id = NONE; look_id = NONE; pause.open(); get_tree().paused = true; _mouse(false)
+	btn_ids.clear(); down.clear(); stick_id = NONE; look_id = NONE; aim_id = NONE; hold_t = -1; pause.open(); get_tree().paused = true; _mouse(false)
 func close_pause() -> void: pause.visible = false; get_tree().paused = false; _mouse(true)
 
 func pos_of(b: String) -> Vector2: return size + B[b][0] * Game.opt.scale
 func rad(b: String) -> float: return B[b][1] * Game.opt.scale
 func shown(b: String) -> bool:
 	match b:
-		"blink": return Game.power_lv.blink > 0
-		"burst": return Game.power_lv.burst > 0
-		"demon": return player.corruption >= 76 and player.demon <= 0
 		"use": return player.weak_target != null or not mission.cur.is_empty()
+		"special", "purify": return haunted > 0
+		"power": return _power() != ""
 	return true
 func release_use() -> void:
 	down.erase("use")
+
+const STICK := 96.0       # curso do analógico
+var look_acc := Vector2.ZERO
+var aim_id := NONE         # dedo que está mirando no botão de tiro
+var aim_p := Vector2.ZERO
+var dodge_at := -9.0
+var blinks := false
+var hold_t := -1.0        # há quanto tempo PURIFICAR está apertado
+var warp := 0.0           # travessia: distorção e túnel
+var tunnel := 0.0
+var wrect: ColorRect
+var wm: ShaderMaterial
+func warp_color(c: Color) -> void: wm.set_shader_parameter("color", c)
 
 func _input(e: InputEvent) -> void:
 	if get_tree().paused: return
@@ -77,35 +93,70 @@ func _input(e: InputEvent) -> void:
 		touch = true; var p: Vector2 = e.position
 		if e.pressed:
 			if p.distance_to(Vector2(size.x - 44, 44)) < 40: open_pause(); return
+			if player.grip and p.distance_to(free_pos()) < 120: btn_ids[e.index] = "free"; down["free"] = true; return
 			for b in B:
-				if shown(b) and p.distance_to(pos_of(b)) < rad(b) * 1.18: btn_ids[e.index] = b; down[b] = true; return
-			if p.x < size.x * .45:
-				stick_id = e.index; stick_o = p; stick_p = p # o toque novo sempre assume: se um "soltar" se perder, o analógico não trava
+				if shown(b) and p.distance_to(pos_of(b)) < rad(b) * 1.18:
+					btn_ids[e.index] = b; down[b] = true
+					if b == "dodge": _dodge_tap()
+					elif b == "fire": aim_id = e.index; aim_p = p
+					return
+			if p.x < size.x * .45: stick_id = e.index; stick_o = p; stick_p = p # o toque novo sempre assume: se um "soltar" se perder, o analógico não trava
 			else: look_id = e.index
 		else:
 			if e.index == stick_id: stick_id = NONE
 			if e.index == look_id: look_id = NONE
+			if e.index == aim_id: aim_id = NONE
 			if btn_ids.has(e.index): down.erase(btn_ids[e.index]); btn_ids.erase(e.index)
 	elif e is InputEventScreenDrag:
 		if e.index == stick_id:
-			stick_p = e.position; var d := stick_p - stick_o; if d.length() > 85: stick_o = stick_p - d.normalized() * 85
-		elif e.index == look_id or btn_ids.get(e.index, "") in ["fire", "use"]: _look(e.relative * .0052)
-	elif e is InputEventMouseMotion and captured_mouse: _look(e.relative * .0026)
+			stick_p = e.position; var d := stick_p - stick_o; if d.length() > STICK * 1.25: stick_o = stick_p - d.normalized() * STICK * 1.25
+		elif e.index == look_id or btn_ids.has(e.index): look_acc += e.relative; if e.index == aim_id: aim_p = e.position # o botão de tiro mira: segura, arrasta e atira com o mesmo dedo
+	elif e is InputEventMouseMotion and captured_mouse: _look(e.relative * .0024)
 	elif e is InputEventMouseButton and e.pressed and not touch and not captured_mouse: _mouse(true)
 	elif e.is_action_pressed("ui_cancel"): open_pause()
 
+## Gesto lento mira com precisão; gesto rápido vira o corpo.
+func _touch_look(dt: float) -> void:
+	# acabou a tela? encostar na borda continua girando
+	if aim_id != NONE: var ex := smoothstep(size.x - 78, size.x - 14, aim_p.x); if ex > 0: _look(Vector2(ex * 2.3 * dt, 0))
+	if look_acc == Vector2.ZERO:
+		if not bot and touch: player.look_idle = player.look_idle + dt if look_id == NONE else 0.0
+		return
+	var v := look_acc.length() / maxf(dt, .008); var g := lerpf(.0031, .0082, smoothstep(120, 2100, v)); _look(Vector2(look_acc.x, look_acc.y * .72) * g); look_acc = Vector2.ZERO
 func _look(d: Vector2) -> void:
+	player.look_idle = 0
 	if player.locked or player.dead: return
 	# a mira freia um pouco sobre o alvo
-	player.look(d * Game.opt.sens * (1.0 - .35 * Game.opt.assist if player.target else 1.0))
+	player.look(d * Game.opt.sens * (1.0 - .32 * Game.opt.assist if player.target else 1.0))
+## Poder do momento: a fera quando a corrupção passa do limite, o grito quando te cercam.
+func _power() -> String:
+	if player.demon > 0 or player.grip: return ""
+	if player.corruption >= 76: return "demon"
+	if player.cds.burst > 0 or player.energy < Game.POWERS.burst.cost: return ""
+	var n := 0; for f: Foe in get_tree().get_nodes_in_group("foes"): var d := f.global_position.distance_to(player.global_position); if f.spawn_t <= 0 and d < 6: n += 2 if d < 3.2 else 1
+	return "burst" if n >= 2 else ""
+func _dodge_tap() -> void: blinks = t - dodge_at < DOUBLE and player.cds.blink <= 0 and player.energy >= Game.POWERS.blink.cost; dodge_at = -9.0 if blinks else t
+## Zona morta pequena e resposta progressiva: dá para andar devagar.
+func _stick() -> Vector2:
+	if stick_id == NONE: return Vector2.ZERO
+	var d := (stick_p - stick_o) / STICK; var l := d.length(); return Vector2.ZERO if l < .10 else d / l * pow(clampf((l - .10) / .80, 0, 1), 1.25)
+func free_pos() -> Vector2: return Vector2(size.x * .47, size.y * .79)
 
-func _read() -> void:
+func _read(dt: float) -> void:
 	var c: Dictionary = player.cmd; var mv := Vector2.ZERO
-	if stick_id != NONE: var d := (stick_p - stick_o) / 75.0; mv = d.limit_length(1) if d.length() > .14 else Vector2.ZERO
+	mv = _stick()
 	var k := func(x): return Input.is_physical_key_pressed(x)
 	mv += Vector2(int(k.call(KEY_D)) - int(k.call(KEY_A)), int(k.call(KEY_S)) - int(k.call(KEY_W))); c.move = mv.limit_length(1)
-	c.fire = down.has("fire") or (captured_mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)); c.melee = down.has("melee") or k.call(KEY_F) or (captured_mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
-	c.dodge = down.has("dodge") or k.call(KEY_SPACE); c.reload = down.has("reload") or k.call(KEY_R); c.blink = down.has("blink") or k.call(KEY_Q); c.burst = down.has("burst") or k.call(KEY_E); c.demon = down.has("demon") or k.call(KEY_G); c.use = down.has("use") or k.call(KEY_C)
+	c.fire = down.has("fire") or (captured_mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)); c.dodge = down.has("dodge") or k.call(KEY_SPACE); c.free = down.has("free"); c.reload = k.call(KEY_R); c.use = down.has("use") or k.call(KEY_C); c.special = down.has("special") or k.call(KEY_V)
+	c.blink = blinks or k.call(KEY_Q); blinks = false; var pw := _power() if down.has("power") else ""; c.burst = pw == "burst" or k.call(KEY_E); c.demon = pw == "demon" or k.call(KEY_G)
+	# PURIFICAR: toque lança as correntes, segurar abre o círculo; preso no ar, solta na hora
+	c.purify = k.call(KEY_1); c.dome = k.call(KEY_2)
+	if down.has("purify"):
+		if hold_t < 0 and player.grip: hold_t = 99; c[("purify" if player.rites.ready_for("purify") else "dome")] = true
+		elif hold_t < 99:
+			hold_t = maxf(0, hold_t) + dt
+			if hold_t >= HOLD: hold_t = 99; c.dome = true
+	elif hold_t >= 0: c.purify = c.purify or hold_t < 99; hold_t = -1
 
 func toast(s: String, c := Color(.91, .93, .98), dur := 4.0) -> void:
 	if toasts.size() > 1: toasts.pop_front()
@@ -116,8 +167,9 @@ func unlock(p: String) -> void: unlock_p = p; unlock_t = 5.0
 func warn_from(f: Node3D) -> void: var d := f.global_position - player.global_position; warn_a = atan2(d.x, -d.z) + player.yaw; warn_t = .9
 func fade(v: float, dur: float) -> void: fade_to = v; fade_sp = 1.0 / dur
 
-func _physics_process(_dt: float) -> void: if not bot: _read()
+func _physics_process(dt: float) -> void: if not bot: _read(dt)
 func _process(dt: float) -> void:
+	_touch_look(dt); haunted = move_toward(haunted, 1.0 if player.rites.near_ghost() or player.grip else 0.0, dt * (5.0 if player.rites.near_ghost() else .8)); wrect.visible = warp > .001; if wrect.visible: wm.set_shader_parameter("pull", warp); wm.set_shader_parameter("tunnel", tunnel); wm.set_shader_parameter("aspect", size.x / maxf(1, size.y))
 	t += dt; lie = maxf(0, lie - dt); fourth_t = maxf(0, fourth_t - dt); glitch = maxf(0, glitch - dt); warn_t = maxf(0, warn_t - dt); unlock_t = maxf(0, unlock_t - dt); place_t = maxf(0, place_t - dt); ttl[2] = maxf(0, ttl[2] - dt); fade_v = move_toward(fade_v, fade_to, dt * fade_sp)
 	for x in toasts.duplicate(): x.t += dt; if x.t > x.d: toasts.erase(x)
 	hp_s = lerpf(hp_s, _hp() / player.hp_max, minf(1, dt * 4))
@@ -144,7 +196,7 @@ func _bar(p: Vector2, w: float, h: float, v: float, c: Color, ghost := -1.0) -> 
 	if v > .005: draw_colored_polygon(q.call(0, v), c); draw_line(p + Vector2(sk, 1), p + Vector2(v * w + sk, 1), c.lightened(.5), 2)
 
 func _draw() -> void:
-	if fade_v < .99: _hud()
+	if fade_v < .99 and warp < .25: _hud()
 	if fourth_t > 0: _fourth()
 	if fade_v > .001: draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, .01, fade_v))
 	if ttl[2] > 0 and ttl[0] != "": # título por cima do escurecimento
@@ -166,7 +218,7 @@ func _hud() -> void:
 	var c := size / 2; var on := p.target != null; var col := Game.COL.soul if on and p.target.weak else Game.COL.evil if on else Color(1, 1, 1, .8); var g := 9.0 + p.fire_t * 40
 	for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]: draw_line(c + d * g, c + d * (g + 8), Color(0, 0, 0, .5), 5); draw_line(c + d * g, c + d * (g + 8), col, 2.5)
 	draw_circle(c, 2, col); if p.reload_t > 0: draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * (1 - p.reload_t / p.wdata().reload), 32, Color.WHITE, 3, true)
-	_foes(c); _buttons(); _messages(W, H)
+	_foes(c); _buttons(); _grip(); _messages(W, H)
 	if mission.boss and mission.boss.spawn_t < 1: var b := mission.boss; var bw := 460.0; _txt(Vector2(W / 2, 40), "O COVEIRO", 24, Color(.93, .96, 1), HORIZONTAL_ALIGNMENT_CENTER, ft); _bar(Vector2(W / 2 - bw / 2, 50), bw, 13, maxf(0, b.hp / b.hp_max), Game.COL.soul if b.exposed > 0 else Color("c7323c")); for m in [.34, .67]: draw_line(Vector2(W / 2 - bw / 2 + bw * m, 48), Vector2(W / 2 - bw / 2 + bw * m, 65), Color.BLACK, 3)
 
 func _map(W: float) -> void:
@@ -213,33 +265,43 @@ func _ring(p: Vector2, r: float, v: float, c: Color) -> void: draw_arc(p, r, 0, 
 func _buttons() -> void:
 	if touch:
 		var o := stick_o if stick_id != NONE else Vector2(165, size.y - 160); var k := stick_p if stick_id != NONE else o; var al := 1.0 if stick_id != NONE else .45
-		draw_circle(o, 78, Color(.05, .07, .14, .32 * al)); draw_arc(o, 78, 0, TAU, 40, Color(.75, .84, 1, .5 * al), 2, true); draw_circle(o + (k - o).limit_length(60), 32, Color(.75, .84, 1, .5 * al))
+		draw_circle(o, STICK, Color(.05, .07, .14, .32 * al)); draw_arc(o, STICK, 0, TAU, 44, Color(.75, .84, 1, .5 * al), 2, true); if player.run_k > .05: draw_arc(o, STICK + 5, 0, TAU, 44, Color(Game.COL.tech, player.run_k * .8), 3, true)
+		draw_circle(o + (k - o).limit_length(STICK * .82), 38, Color(.75, .84, 1, .5 * al))
 	var p := player
 	for b in B:
 		if not shown(b): continue
-		if not touch and b in ["fire", "melee", "dodge", "reload"]: continue
+		if not touch and b in ["fire", "dodge"]: continue
 		var c := pos_of(b); var r := rad(b); var col := Color("dfe7ff"); var cd := 0.0; var dim := false
 		match b:
-			"fire": col = p.wdata().color
-			"melee": col = Game.COL.soul; cd = p.melee_t / .55
+			"fire": col = p.wdata().color; if down.has(b): r *= .94
 			"dodge": cd = p.dodge_cd / .75
-			"blink", "burst": col = Game.COL.tech if b == "blink" else Color("ff8ad8"); cd = p.cds[b] / Game.POWERS[b].cd; dim = p.energy < Game.POWERS[b].cost
-			"demon": col = Game.COL.evil; r *= 1 + .06 * sin(t * 7)
+			"special": col = p.wdata().color.lightened(.25); cd = 1 - p.rites.charge / 100; r *= 1 + (.05 * sin(t * 6) if cd <= 0 else 0.0)
+			"purify": col = Rites.GOLD; cd = p.cds.purify / Game.POWERS.purify.cd; dim = not p.rites.ready_for("purify") and not p.rites.ready_for("dome"); if p.grip: r *= 1 + .1 * sin(t * 12)
+			"power": col = Game.COL.evil if p.corruption >= 76 else Color("ff8ad8"); r *= 1 + .06 * sin(t * 7)
 			"use": col = Game.COL.soul if p.weak_target else Game.COL.gold
 		var pr := down.has(b); draw_circle(c, r, Color(col.darkened(.72), .78 if pr else .5)); draw_arc(c, r, 0, TAU, 44, Color(col, .3 if dim or cd > 0 else .9), 3 if not pr else 5, true)
-		_icon(b, c, r * .5, Color(col.lightened(.45), .35 if dim or cd > 0 else 1.0)); if cd > 0: draw_arc(c, r - 5, -PI / 2, -PI / 2 + TAU * (1 - cd), 36, col, 4, true)
+		_icon(b if b != "power" else _power(), c, r * .5, Color(col.lightened(.45), .35 if dim or cd > 0 else 1.0)); if cd > 0: draw_arc(c, r - 5, -PI / 2, -PI / 2 + TAU * (1 - cd), 36, col, 4, true)
 		if b == "use":
 			var v: float = p.weak_target.cap if p.weak_target else (mission.hold / maxf(.01, mission.cur.hold) if mission.cur else 0.0); if v > 0: draw_arc(c, r + 8, -PI / 2, -PI / 2 + TAU * minf(1, v), 44, Color.WHITE, 6, true)
 			_txt(c + Vector2(0, -r - 16), "CAPTURAR" if p.weak_target else mission.cur.text, 23, col.lightened(.3), HORIZONTAL_ALIGNMENT_CENTER)
-		if not touch: _txt(c + Vector2(0, r + 18), KEYS.get(b, ""), 16, Color(.8, .85, 1), HORIZONTAL_ALIGNMENT_CENTER)
+		if b == "purify" and hold_t > .1 and hold_t < 99: draw_arc(c, r + 9, -PI / 2, -PI / 2 + TAU * minf(1, hold_t / HOLD), 44, Color.WHITE, 6, true)
+		if b == "purify" and Game.runs < 4: _txt(c + Vector2(0, r + 20), "segure: círculo", 15, Color(col.lightened(.4), .8), HORIZONTAL_ALIGNMENT_CENTER)
+		if b == "dodge" and Game.runs < 4 and p.cds.blink <= 0 and haunted > 0: _txt(c + Vector2(0, r + 20), "2x: salto", 15, Color(Game.COL.tech.lightened(.4), .9), HORIZONTAL_ALIGNMENT_CENTER)
+		if b in GHOST or b == "power": _txt(c + Vector2(0, -r - 8), { special = p.wdata().special, purify = "PURIFICAR", power = "DEMÔNIO" if p.corruption >= 76 else "GRITO" }[b], 16, Color(col.lightened(.4), .4 if dim or cd > 0 else 1.0), HORIZONTAL_ALIGNMENT_CENTER)
+		if not touch: _txt(c + Vector2(0, r + 38), KEYS.get(b, ""), 16, Color(.8, .85, 1), HORIZONTAL_ALIGNMENT_CENTER)
 	var am := pos_of("fire") + Vector2(0, rad("fire") + 27) if touch else size - Vector2(170, 46); _txt(am, "%d / %d" % [p.ammo, p.wdata().clip], 24 if touch else 34, Game.COL.evil if p.ammo <= p.wdata().clip * .25 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+
+## Preso pela telecinese: tocar rápido rompe o fio.
+func _grip() -> void:
+	if player.grip.is_empty(): return
+	var g := player.grip; var c := free_pos(); var k := .5 + .5 * sin(t * 16); var col := Game.COL.evil.lerp(Color.WHITE, k * .5); var r := 74.0 + 8 * k
+	draw_circle(c, r, Color(.22, .02, .05, .75)); draw_arc(c, r, 0, TAU, 48, Color(col, .5), 4, true); draw_arc(c, r + 10, -PI / 2, -PI / 2 + TAU * clampf(g.esc, 0, 1), 48, Color.WHITE, 9, true)
+	_txt(c + Vector2(0, 10), "SOLTE-SE", 27, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER); _txt(c + Vector2(0, -r - 18), "TOQUE RÁPIDO" if touch else "APERTE ESPAÇO RÁPIDO", 23, col, HORIZONTAL_ALIGNMENT_CENTER); _bar(c + Vector2(-90, r + 20), 180, 7, 1 - g.t / g.dur, Game.COL.evil)
 
 func _icon(b: String, c: Vector2, s: float, col: Color) -> void:
 	match b:
 		"fire": draw_arc(c, s * .72, 0, TAU, 30, col, 3.5, true); for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]: draw_line(c + d * s * .45, c + d * s * 1.05, col, 3.5)
-		"melee": draw_colored_polygon(PackedVector2Array([c + Vector2(.9, -.9) * s, c + Vector2(.72, -.35) * s, c + Vector2(-.3, .55) * s, c + Vector2(-.52, .32) * s]), col); draw_line(c + Vector2(-.72, .12) * s, c + Vector2(-.1, .75) * s, col, 4); draw_line(c + Vector2(-.42, .44) * s, c + Vector2(-.9, .92) * s, col, 5)
 		"dodge": for i in 2: var o := c + Vector2(-.45 + i * .62, 0) * s; draw_polyline(PackedVector2Array([o + Vector2(-.28, -.6) * s, o + Vector2(.28, 0) * s, o + Vector2(-.28, .6) * s]), col, 5, true)
-		"reload": draw_arc(c, s * .7, -.5, PI * 1.45, 24, col, 4, true); var e := c + Vector2(cos(-.5), sin(-.5)) * s * .7; draw_colored_polygon(PackedVector2Array([e + Vector2(-9, 2), e + Vector2(9, 3), e + Vector2(2, -11)]), col)
 		"blink": for i in 3: draw_arc(c + Vector2(-.55 + i * .5, 0) * s, s * .62, -1.1, 1.1, 14, Color(col, col.a * (.4 + .3 * i)), 4, true)
 		"burst":
 			draw_circle(c, s * .25, col)
@@ -247,6 +309,11 @@ func _icon(b: String, c: Vector2, s: float, col: Color) -> void:
 		"demon":
 			var k := Color(.15, 0, .02); draw_circle(c + Vector2(0, -.12) * s, s * .68, col); draw_rect(Rect2(c + Vector2(-.34, .4) * s, Vector2(.68, .42) * s), col); draw_line(c + Vector2(0, .5) * s, c + Vector2(0, .85) * s, k, 2)
 			for e in [-1, 1]: draw_circle(c + Vector2(.27 * e, -.08) * s, s * .18, k)
+		"special": # projétil com rastro
+			draw_colored_polygon(PackedVector2Array([c + Vector2(1, 0) * s, c + Vector2(.35, -.34) * s, c + Vector2(-.25, -.34) * s, c + Vector2(-.25, .34) * s, c + Vector2(.35, .34) * s]), col); for i in 3: draw_line(c + Vector2(-.45, -.26 + .26 * i) * s, c + Vector2(-1.0 + .2 * (i % 2), -.26 + .26 * i) * s, col, 3.5)
+		"purify": # elos de corrente em cruz
+			draw_line(c + Vector2(0, -1) * s, c + Vector2(0, 1) * s, col, 5); draw_line(c + Vector2(-.66, -.3) * s, c + Vector2(.66, -.3) * s, col, 5); draw_arc(c + Vector2(0, -.3) * s, s * .42, 0, TAU, 24, col, 3, true)
+		"dome": draw_arc(c + Vector2(0, .35) * s, s * .95, PI, TAU, 26, col, 4, true); draw_line(c + Vector2(-1.1, .35) * s, c + Vector2(1.1, .35) * s, col, 4); draw_circle(c + Vector2(0, .08) * s, s * .2, col)
 		"use": draw_arc(c, s * .8, .3, TAU - .3, 30, col, 4, true); draw_circle(c, s * .32, col)
 
 func _messages(W: float, H: float) -> void:
@@ -258,7 +325,7 @@ func _messages(W: float, H: float) -> void:
 	if place_t > 0 and ttl[2] <= 0: _txt(Vector2(W / 2, H * .33), place_s.to_upper(), 32, Color(.93, .95, 1, clampf(place_t, 0, 1)), HORIZONTAL_ALIGNMENT_CENTER, ft, 8)
 	if unlock_t > 0:
 		var a := clampf(unlock_t, 0, 1) * clampf((5 - unlock_t) * 3, 0, 1); var P: Dictionary = Game.POWERS[unlock_p]; var c := Vector2(W / 2, H * .42); draw_circle(c, 46, Color(.05, .2, .14, .8 * a)); draw_arc(c, 46 + 6 * sin(t * 5), 0, TAU, 40, Color(Game.COL.soul, a), 3, true); _icon(unlock_p, c, 26, Color(.85, 1, .92, a))
-		_txt(c + Vector2(0, 88), "PODER ABSORVIDO: " + P.name.to_upper(), 30, Color(Game.COL.soul, a), HORIZONTAL_ALIGNMENT_CENTER); _txt(c + Vector2(0, 116), P.desc, 21, Color(.9, .94, 1, a), HORIZONTAL_ALIGNMENT_CENTER)
+		_txt(c + Vector2(0, 88), "PODER FORTALECIDO: " + P.name.to_upper(), 30, Color(Game.COL.soul, a), HORIZONTAL_ALIGNMENT_CENTER); _txt(c + Vector2(0, 116), P.desc, 21, Color(.9, .94, 1, a), HORIZONTAL_ALIGNMENT_CENTER)
 
 func _wrap(s: String, fs: int, w: float) -> PackedStringArray:
 	var o := PackedStringArray(); var l := ""

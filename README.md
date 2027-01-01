@@ -1,6 +1,6 @@
 # Soul Rift
 
-Ação sobrenatural em terceira pessoa para celular: capture fantasmas, use os poderes deles e pague com corrupção.
+Ação sobrenatural em primeira pessoa para celular: capture fantasmas, use os poderes deles e pague com corrupção.
 Feito em **Godot 4.7.2** (renderizador Compatibility), jogável no navegador, Android e iOS.
 
 ## Uma partida
@@ -11,15 +11,18 @@ Dá para extrair antes, a partir do primeiro selo. Ao cair, você perde 65% do q
 | | Celular | Teclado e mouse |
 |---|---|---|
 | Andar / olhar | arrastar à esquerda / à direita | WASD / mouse |
-| Atirar, lâmina | botões | clique esquerdo, F |
-| Esquiva, recarga | botões | espaço, R |
-| Poderes, suprema | aparecem ao absorver | Q, E, G |
+| Mirar e atirar | segurar o botão de tiro e arrastar | mouse, clique esquerdo |
+| Esquiva / salto fantasma | um toque / dois toques | espaço / Q |
+| Tiro especial | botão que aparece perto de um fantasma | V |
+| Purificar / círculo sagrado | tocar / segurar | 1 / 2 |
+| Grito, demônio | botão que aparece quando dá para usar | E, G |
+| Recarga | automática | R |
 | Capturar / interagir | botão de contexto (segure) | C |
 
 ## Pastas
 - `scripts/` regras e telas: `mission.gd` (partida), `player.gd`, `foe.gd` (base das entidades), `scares.gd` (diretor de sustos), `hud.gd`, `hub.gd`
 - `shaders/` tudo que é superfície, névoa, portal e tela
-- `tools/sculpt*.py` e `tools/human.py` (precisa do MakeHuman clonado em `$MAKEHUMAN`) esculpem as entidades e geram os `.glb`; `tools/gen_sfx.py` gera os sons
+- `tools/sculpt*.py` e `tools/human.py` (precisa do MakeHuman clonado em `$MAKEHUMAN`) esculpem as entidades e geram os `.glb`; `tools/gen_sfx.py` e `tools/real_sfx.py` geram os sons
 - `tests/run.sh` regras + robô que joga partidas inteiras (`GODOT=/caminho/godot tests/run.sh`)
 
 ## Publicação
@@ -29,4 +32,5 @@ Em *Settings → Pages*, a origem deve ser *Deploy from a branch* → `gh-pages`
 ## Créditos
 Mortos, móveis e cemitério: KayKit, de Kay Lousberg (CC0). Fontes Cinzel e Rajdhani (OFL). Licenças em `assets/licenses/`.
 Anatomia de base do Hunter e da Noiva: MakeHuman (CC0), de makehumancommunity/makehuman.
-Entidades esculpidas, shaders e sons: feitos para este projeto.
+Sons: trechos CC0 do acervo ESC-50 (lista em `assets/licenses/ESC-50-clipes-CC0.txt`) misturados a síntese própria.
+Entidades esculpidas e shaders: feitos para este projeto.
