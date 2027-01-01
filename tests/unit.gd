@@ -62,7 +62,14 @@ func _touch() -> void:
 	p.yaw = y0; p.cam_yaw = y0
 	for a in h.B: for b in h.B: if a != b: ok(h.pos_of(a).distance_to(h.pos_of(b)) > (h.rad(a) + h.rad(b)) * 1.05, "botões %s e %s separados" % [a, b])
 	p.snap(m.mansion.center(m.mansion.start), 0); await get_tree().create_timer(.3).timeout; h.haunted = 1; var q := h.pos_of("purify"); var g := m.spawn("observer", p.global_position - p.cam.global_basis.z * Vector3(1, 0, 1) * 2.5, p.global_position, 0); g.spawn_t = 0; g.tk = 99; g.stun = 99; await get_tree().physics_frame
-	_ev(h, 1, q, true); await get_tree().create_timer(.1).timeout; _ev(h, 1, q, false); await get_tree().create_timer(.1).timeout; ok(p.rites.kind == "purify" and p.rites.dome_t <= 0, "toque purifica"); await get_tree().create_timer(1.6).timeout
+	_ev(h, 1, q, true); await get_tree().create_timer(.1).timeout; _ev(h, 1, q, false); await get_tree().create_timer(.1).timeout; ok(p.rites.kind == "purify" and p.rites.dome_t <= 0, "toque purifica"); ok(g.rite == "purify", "fantasma preso no ritual"); await get_tree().create_timer(3.8).timeout
+	ok(not is_instance_valid(g) or g.pure and not g.alive, "exorcismo vira cinzas"); ok(p.rites.kind == "", "ritual termina")
+	# sem mira falha; a Noiva resiste; o clarão a prende na foto
+	var mk := func(k): var x: Foe = m.spawn(k, p.global_position - p.cam.global_basis.z * Vector3(1, 0, 1) * 2.5, p.global_position, 0); x.spawn_t = 0; x.tk = 99; x.stun = 99; return x
+	p.pitch = 0; g = mk.call("bride"); await get_tree().physics_frame; var gp := g.position; g.position += p.cam.global_basis.x * 9; p.energy = 100; p.cds.purify = 0; p.rites.purify(); ok(p.rites.kind == "miss" and g.rite == "", "fora da mira falha"); await get_tree().create_timer(.7).timeout
+	g.position = gp; p.energy = 100; p.cds.purify = 0; Game.known.bride = false; ok(not h.shown("photo"), "flash escondido antes da falha"); p.rites.purify(); ok(p.rites.broke, "pacto resiste"); await get_tree().create_timer(2.8).timeout
+	ok(g.alive and g.rite == "" and Game.known.bride and p.rites.ready_for("photo"), "falha libera o flash"); h.haunted = 1; ok(h.shown("photo"), "botão flash aparece"); g.stun = 99; g.position = p.global_position - p.cam.global_basis.z * Vector3(1, 0, 1) * 3; p.pitch = 0
+	p.rites.photo(); await get_tree().create_timer(2.1).timeout; ok(not is_instance_valid(g) or g.photo, "presa na fotografia"); ok(not h.pola.is_empty(), "foto aparece"); p.cds.purify = 9; p.cds.dome = 0; p.rites.kind = ""
 	p.energy = 100; h.haunted = 1; _ev(h, 1, q, true); await get_tree().create_timer(.9).timeout; _ev(h, 1, q, false); ok(p.rites.dome_t > 0, "segurar abre o círculo"); await get_tree().create_timer(1.0).timeout
 	p.energy = 100; var z := p.global_position; var d := h.pos_of("dodge"); for i in 2: _ev(h, 4, d, true); await get_tree().create_timer(.06).timeout; _ev(h, 4, d, false); await get_tree().create_timer(.06).timeout
 	ok(p.cds.blink > 0, "dois toques na esquiva saltam"); ok(z != p.global_position, "salto desloca"); m.queue_free()

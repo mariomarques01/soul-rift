@@ -14,7 +14,8 @@ Dá para extrair antes, a partir do primeiro selo. Ao cair, você perde 65% do q
 | Mirar e atirar | segurar o botão de tiro e arrastar | mouse, clique esquerdo |
 | Esquiva / salto fantasma | um toque / dois toques | espaço / Q |
 | Tiro especial | botão que aparece perto de um fantasma | V |
-| Purificar / círculo sagrado | tocar / segurar | 1 / 2 |
+| Exorcismo (mire no fantasma) / círculo sagrado | tocar / segurar | 1 / 2 |
+| Flash da câmera espiritual (quem resiste ao exorcismo) | botão | 3 |
 | Grito, demônio | botão que aparece quando dá para usar | E, G |
 | Recarga | automática | R |
 | Capturar / interagir | botão de contexto (segure) | C |
@@ -32,5 +33,5 @@ Em *Settings → Pages*, a origem deve ser *Deploy from a branch* → `gh-pages`
 ## Créditos
 Mortos, móveis e cemitério: KayKit, de Kay Lousberg (CC0). Fontes Cinzel e Rajdhani (OFL). Licenças em `assets/licenses/`.
 Anatomia de base do Hunter e da Noiva: MakeHuman (CC0), de makehumancommunity/makehuman.
-Sons: trechos CC0 do acervo ESC-50 (lista em `assets/licenses/ESC-50-clipes-CC0.txt`) misturados a síntese própria.
+Sons: trechos CC0 do acervo ESC-50 (lista em `assets/licenses/ESC-50-clipes-CC0.txt`) misturados a síntese própria. Falas em latim: eSpeak NG (`tools/voice_sfx.py`).
 Entidades esculpidas e shaders: feitos para este projeto.

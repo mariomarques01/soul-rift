@@ -24,6 +24,7 @@ func _warm() -> void:
 	for f in [Observer.new(), Bride.new(), Minion.new()]: w.add_child(f); f.set_physics_process(false); f.position = Vector3(x - 8, 0, -1); x += 1.5
 	var h := HunterModel.new(); w.add_child(h); var ar := HunterModel.new(); w.add_child(ar); ar.first_person(); Mats.prop("chest_gold", w); await _wait(2)
 	Fx.spark(Vector3.ZERO, Color.WHITE); Fx.ring(Vector3.ZERO, Color.WHITE, 2); Fx.warn(Vector3.ZERO, 2, .3); Fx.number(Vector3.ZERO, "0123456789+", Color.WHITE); Fx.beam(Vector3.LEFT, Vector3.RIGHT, Color.WHITE); Fx.flash(Vector3.ZERO, Color.WHITE)
+	Fx.ash(Vector3(0, -1, 0), 2, 0, -1)
 	await _wait(6); w.queue_free(); await _wait(1)
 
 func _swap(n: Node, msg: String) -> void:

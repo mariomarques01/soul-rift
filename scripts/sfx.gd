@@ -4,7 +4,7 @@ extends Node
 const LOOPS := ["loop_mansion", "loop_bunker", "loop_rift", "loop_combat"]
 ## nome -> quantas gravações diferentes existem (nome_1, nome_2...)
 const MANY := { shot = 3, shotgun = 3, hit = 3, step = 5, scream = 3, sting = 2, whisper = 3 }
-const ONE := ["reload", "reload_shotgun", "empty", "slash", "crit", "hurt", "dodge", "ghost_die", "teleport", "charge", "capture", "reward", "burst", "slam", "portal", "heart", "creak", "lock", "ui", "ui_ok", "deny", "pickup", "roar", "growl", "breath", "laugh", "cry", "choke", "gasp", "door_slam", "knock", "glass", "bodyfall", "push", "levitate", "purify", "dome", "chain", "warp", "shot_special", "salt_special"]
+const ONE := ["reload", "reload_shotgun", "empty", "slash", "crit", "hurt", "dodge", "ghost_die", "teleport", "charge", "capture", "reward", "burst", "slam", "portal", "heart", "creak", "lock", "ui", "ui_ok", "deny", "pickup", "roar", "growl", "breath", "laugh", "cry", "choke", "gasp", "door_slam", "knock", "glass", "bodyfall", "push", "levitate", "purify", "dome", "chain", "warp", "shot_special", "salt_special", "exorcism_1", "exorcism_2", "imago", "flash_charge", "flash_pop", "ash"]
 var bank := {}
 var voices: Array[AudioStreamPlayer] = []
 var near: Array[AudioStreamPlayer3D] = []

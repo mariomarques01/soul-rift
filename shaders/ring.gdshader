@@ -19,6 +19,13 @@ void fragment(){
 		float ra = a - TIME * 0.5; float cell = fract(ra / 6.28318 * 24.0); float id = floor(ra / 6.28318 * 24.0); float ru = step(0.25, cell) * step(cell, 0.75) * step(abs(r - 0.83), 0.055) * step(0.35, fract(sin(id * 7.3 + floor(r * 40.0) * 3.1) * 91.7));
 		float l = exp(-pow((r - 0.96) * 60.0, 2.0)) + exp(-pow((r - 0.72) * 70.0, 2.0)) + exp(-pow((r - 0.24) * 70.0, 2.0)) + smoothstep(0.014, 0.004, st) * step(r, 0.72) * 0.8 + ru * 0.9;
 		v = (l + 0.16 * smoothstep(1.0, 0.0, r)) * smoothstep(prog + 0.02, prog - 0.05, r) * step(r, 1.0); }
+	else if (mode == 7) { // pentagrama: desenha-se em volta, com traço de fogo e runas; half_ang gira
+		float a = atan(p.y, p.x) - half_ang; float turn = fract(a / 6.28318); float st = 9.0; vec2 w = r * vec2(cos(a), sin(a));
+		for (int i = 0; i < 5; i++) { float t = float(i) * 1.256637 + 0.628318; st = min(st, abs(dot(w, vec2(cos(t), sin(t))) - 0.2225)); }
+		float fl = 0.75 + 0.25 * sin(a * 31.0 + TIME * 7.0) * sin(r * 47.0 - TIME * 9.0);
+		float cell = fract(turn * 30.0), id = floor(turn * 30.0); float ru = step(0.22, cell) * step(cell, 0.78) * step(abs(r - 0.845), 0.05) * step(0.38, fract(sin(id * 7.3 + floor(r * 46.0) * 3.1 + floor(cell * 5.0) * 1.7) * 91.7));
+		float l = exp(-pow((r - 0.95) * 46.0, 2.0)) * 1.3 + exp(-pow((r - 0.735) * 52.0, 2.0)) * 1.2 + (smoothstep(0.020, 0.006, st) * 1.4 + 0.5 * exp(-st * 26.0)) * step(r, 0.735) + ru;
+		v = (l * fl + 0.30 * exp(-r * r * 5.0) + 0.10 * smoothstep(1.0, 0.3, r)) * smoothstep(turn, turn + 0.06, prog * 1.07) * smoothstep(1.0, 0.985, r); }
 	else if (mode == 6) { float n = sin(p.x * 40.0 + TIME * 9.0) * sin(p.x * 23.0 - TIME * 6.0); v = exp(-pow(p.x * 2.6, 2.0)) * (0.7 + 0.5 * n) * smoothstep(0.0, 0.7, UV.y) + exp(-pow(p.x * 9.0, 2.0)) * smoothstep(0.0, 0.5, UV.y); }
 	else { float s = sin(UV.y * 42.0 - TIME * 4.0 + sin(UV.x * 9.0 + TIME) * 2.0); v = 0.22 + 0.25 * smoothstep(0.4, 1.0, s) + 0.7 * smoothstep(0.43, 0.5, max(abs(UV.x - 0.5), abs(UV.y - 0.5))); }
 	ALBEDO = color * v * power; ALPHA = 1.0;

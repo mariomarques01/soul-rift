@@ -15,7 +15,8 @@ const WEAPONS := {
 const POWERS := {
 	blink = { name = "Teletransporte", from = "observer", desc = "Atravessa inimigos e ataques. Deixa uma explosão para trás.", cost = 25.0, corr = 9.0, cd = 4.0 },
 	burst = { name = "Explosão de Almas", from = "bride", desc = "Onda que fere e empurra tudo à sua volta.", cost = 40.0, corr = 15.0, cd = 8.0 },
-	purify = { name = "Correntes de Luz", from = "", color = Color("ffe08a"), desc = "Prende um fantasma no ar e queima sua alma. Quebra qualquer telecinese e limpa a corrupção.", cost = 30.0, corr = -12.0, cd = 9.0 },
+	purify = { name = "Exorcismo", from = "", color = Color("ffe08a"), desc = "Centralize a mira: o pentagrama suga o fantasma e o transforma em cinzas. Quem tem um pacto resiste. Níveis recarregam mais rápido.", cost = 35.0, corr = -12.0, cd = 12.0 },
+	photo = { name = "Câmera Espiritual", from = "", color = Color("dcebff"), desc = "O clarão congela fantasmas e revela cópias. Quem resiste ao exorcismo fica preso na fotografia.", cost = 35.0, corr = 0.0, cd = 14.0 },
 	dome = { name = "Círculo Sagrado", from = "", color = Color("fff3c4"), desc = "Redoma que cura, expulsa fantasmas e bloqueia os poderes deles.", cost = 40.0, corr = -5.0, cd = 16.0 },
 }
 const ENTITIES := {
@@ -34,9 +35,10 @@ var credits := 0
 var essence := 0
 var weapon := "pistol"
 var weapon_lv := { pistol = 1, shotgun = 0 }
-var power_lv := { blink = 1, burst = 1, purify = 1, dome = 1 }
+var power_lv := { blink = 1, burst = 1, purify = 1, dome = 1, photo = 1 }
 var up_lv := { vital = 0, core = 0, will = 0 }
 var captured := { observer = 0, bride = 0, gravedigger = 0 }
+var known := { bride = false, gravedigger = false } # resistências já descobertas
 var notes: Array = []
 var threat := 1
 var threat_max := 1
@@ -55,7 +57,7 @@ func _ready() -> void:
 	apply_options()
 
 func snapshot() -> Dictionary:
-	return { v = 2, credits = credits, essence = essence, weapon = weapon, weapon_lv = weapon_lv, power_lv = power_lv, up_lv = up_lv, captured = captured,
+	return { v = 2, credits = credits, essence = essence, weapon = weapon, weapon_lv = weapon_lv, power_lv = power_lv, up_lv = up_lv, captured = captured, known = known,
 		notes = notes, threat = threat, threat_max = threat_max, runs = runs, wins = wins, seen_help = seen_help, opt = opt }
 
 func save_game() -> void:

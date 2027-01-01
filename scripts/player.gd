@@ -12,7 +12,7 @@ const DEMON_TIME := 9.0
 const CRASH_TIME := 5.0
 
 # comandos do quadro (HUD, teclado ou robô de teste)
-var cmd := { move = Vector2.ZERO, fire = false, free = false, dodge = false, reload = false, blink = false, burst = false, demon = false, use = false, special = false, purify = false, dome = false }
+var cmd := { move = Vector2.ZERO, fire = false, free = false, dodge = false, reload = false, blink = false, burst = false, demon = false, use = false, special = false, purify = false, dome = false, photo = false }
 var was := {}              # comandos do quadro anterior, para reconhecer um toque novo
 var mission: Node
 var model: HunterModel     # braços e arma, presos à câmera
@@ -36,7 +36,7 @@ var dodge_cd := 0.0
 var dodge_dir := Vector3.ZERO
 var iframe := 0.0
 var combat_t := 0.0
-var cds := { blink = 0.0, burst = 0.0, purify = 0.0, dome = 0.0 }
+var cds := { blink = 0.0, burst = 0.0, purify = 0.0, dome = 0.0, photo = 0.0 }
 var rites: Rites
 var grip := {}             # telecinese: { by, kind, t, dur, esc }
 var air := 0.0             # altura do corpo fora do chão
@@ -160,6 +160,7 @@ func _actions(dt: float, wish: Vector3) -> void:
 	if cmd.special and not was.get("special", false): rites.special()
 	if cmd.purify and not was.get("purify", false): rites.purify()
 	if cmd.dome and not was.get("dome", false): rites.sanctuary()
+	if cmd.photo and not was.get("photo", false): rites.photo()
 	if rites.busy(): return
 	if weak_target and cmd.use and dodge_t <= 0:
 		combat_t = 1.2; beam_t -= dt
@@ -269,6 +270,7 @@ func _gripped(dt: float) -> void:
 	if not is_instance_valid(f) or not f.alive or f.weak or f.state != "hold": release(true); return
 	if cmd.purify and not was.get("purify", false) and rites.ready_for("purify"): rites.purify(); return
 	if cmd.dome and not was.get("dome", false) and rites.ready_for("dome"): rites.sanctuary(); return
+	if cmd.photo and not was.get("photo", false) and rites.ready_for("photo"): rites.photo(); return
 	for k in ["fire", "free", "dodge", "use"]: if cmd[k] and not was.get(k, false): g.esc += .135; Fx.kick(.12); cam_roll += randf_range(-.03, .03)
 	g.esc = maxf(0, g.esc - dt * .10)
 	if g.esc >= 1: release(true); mission.perfect_dodge(); return
@@ -295,6 +297,18 @@ func _assist(dt: float) -> void:
 		var q := f.center() - cam.global_position; var w := 1 - exp(-dt * k); yaw = lerp_angle(yaw, atan2(-q.x, -q.z), w); pitch = lerpf(pitch, clampf(atan2(q.y, Vector2(q.x, q.z).length()), -.8, .6), w)
 		var m: Vector2 = cmd.move; yaw = wrapf(yaw - m.x * (1.0 if m.y < .3 else -.4) * 1.55 * dt, -PI, PI); if m.length() > .3: pitch = lerpf(pitch, -.07, 1 - exp(-dt * 1.3))
 
+## Mantém o olhar no ritual, sem brigar com o polegar.
+func hold_view(c: Vector3, dt: float, k: float) -> void:
+	if look_idle < .18: return
+	var q := c - cam.global_position; var w := 1 - exp(-dt * k); yaw = lerp_angle(yaw, atan2(-q.x, -q.z), w); pitch = lerpf(pitch, clampf(atan2(q.y, Vector2(q.x, q.z).length()), -.8, .6), w)
+var lens: Node3D
+var framing := false      # some com as mãos enquanto a foto é tirada
+func raise_camera() -> void:
+	if lens == null: lens = Guns.camera(); cam.add_child(lens)
+	lens.visible = true; lens.position = Vector3(-.30, -.62, -.50); lens.rotation = Vector3(-.7, .2, .3); var w := lens.create_tween(); w.set_parallel(); w.tween_property(lens, "position", Vector3(-.135, -.155, -.46), .42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); w.tween_property(lens, "rotation", Vector3(0, .05, 0), .42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	w.chain().tween_interval(.95); w.chain().tween_property(lens, "position", Vector3(-.34, -.66, -.46), .35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD); w.chain().tween_callback(lens.hide)
+func show_camera(on: bool) -> void: framing = not on; model.visible = on; if lens: lens.visible = on
+
 func snap(p: Vector3, y: float) -> void:
 	global_position = p; yaw = y; cam_yaw = y; pitch = -.06; cam_pitch = pitch; knock = Vector3.ZERO; velocity = Vector3.ZERO; model.rotation.y = y + PI; reset_physics_interpolation()
 
@@ -318,7 +332,7 @@ func _process(dt: float) -> void:
 	var b := Basis.from_euler(Vector3(cam_pitch + cam_kick + gk * .05 * sin(gt * 9.3) + .5 * fk, cam_yaw + gk * .04 * sin(gt * 6.1), 0)); var s: float = Fx.shake * Fx.shake
 	cam.global_transform = Transform3D(b * Basis(Vector3.BACK, cam_roll + lean + gk * .07 * sin(gt * 4.7) + portal_k * 1.4 + 1.25 * fk + s * randf_range(-.03, .03)), p + b.x * cos(bob) * .016 * bk + (b.x * randf_range(-1, 1) + b.y * randf_range(-1, 1)) * s * .05)
 	var fv := 60.0 if combat_t > 0 and not grip else 66.0 + 5 * run_k; cam.fov = clampf(lerpf(cam.fov, fv + (8 if demon > 0 else 0) + fov_k * 12 + portal_k * 62, 1 - exp(-rdt * 9)), 20, 140)
-	hide_body = maxf(0, hide_body - rdt); model.visible = hide_body <= 0 and portal_k < .25 and fall_t < .5; _arms(rdt)
+	hide_body = maxf(0, hide_body - rdt); model.visible = not framing and hide_body <= 0 and portal_k < .25 and fall_t < .5; _arms(rdt)
 
 ## Braços e arma: seguem o olhar com um leve atraso e recuam perto de paredes.
 var _sway := Vector2.ZERO

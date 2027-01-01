@@ -38,6 +38,9 @@ var hover := 0.0
 var burn := 0.0
 var burn_n := 0.0
 var pure := false         # morreu purificado
+var photo := false        # presa na fotografia
+var rite := ""            # ritual do caçador no controle: purify | photo
+var writhe := 0.0
 var roam_t := 0.0         # assombração livre: some sozinha depois deste tempo
 var rise := 0.0           # surge do chão
 var tk := randf_range(5, 9) # espera até a próxima telecinese
@@ -101,13 +104,33 @@ func leave() -> void:
 	if not alive: return
 	alive = false; remove_from_group("foes"); _unline(); Sfx.at(["laugh", "whisper", "cry"].pick_random(), global_position, 1.2); if mat: var t := create_tween(); t.tween_method(func(v): mat.set_shader_parameter("dissolve", v), 0.0, 1.0, .9); t.tween_callback(queue_free)
 	else: queue_free()
+func freeze(on: bool) -> void:
+	if "body" in self: get("body").set_process(not on)
+	if "anim" in self: get("anim").speed_scale = 0.0 if on else 1.0
+## Debate-se dentro do pentagrama: braços chicoteiam, costas arqueiam, cabeça sacode.
+func _writhe() -> void:
+	if rite != "purify": return
+	var q := st * 13; var k := writhe
+	if "body" in self: get("body").set_pose({ chest = Vector3(-18 + 30 * sin(q * .61), 26 * sin(q * .47), 20 * sin(q * .73)) * k, head = Vector3(-24 + 26 * sin(q * .9), 34 * sin(q * 1.13), 22 * sin(q * .8)) * k, jaw = Vector3(22, 0, 0) * k, "arm.l" = Vector3(-96 + 46 * sin(q), 0, 34 + 30 * sin(q * .7)) * k, "arm.r" = Vector3(-96 - 46 * sin(q * 1.1 + 1), 0, -34 - 30 * cos(q * .8)) * k, "fore.l" = Vector3(-42 + 40 * sin(q * 1.4), 0, 0) * k, "fore.r" = Vector3(-42 - 40 * sin(q * 1.3), 0, 0) * k, "hand.l" = Vector3(-34, 0, 0) * k, tail = Vector3(24 * sin(q * .9), 0, 18 * sin(q * .6)) * k, skirt = Vector3(16 * sin(q * .9), 0, 12 * sin(q * .6)) * k, veil = Vector3(26 * sin(q * .7), 0, 0) * k }, 190); get("body").position.y = 0
+	else: rotation.z = .12 * sin(q) * k
 func _unline() -> void: if line: line.queue_free(); line = null
 
 func _death_anim(c: bool) -> void:
 	_unline(); var t := create_tween().set_parallel()
-	if pure: # sobe na luz
-		Fx.pillar(global_position * Vector3(1, 0, 1) + Vector3.UP * home.y, Rites.GOLD, 1.3, 7, 1.5); t.tween_property(self, "position:y", position.y + 2.6, 1.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-		if mat: t.tween_method(func(v): mat.set_shader_parameter("add_col", Vector3(1, .8, .45) * v), 0.0, .9, .7); t.tween_method(func(v): mat.set_shader_parameter("dissolve", v), 0.0, 1.0, 1.25)
+	if photo: # achatada, encolhe e voa para dentro da câmera
+		var cm := get_viewport().get_camera_3d(); if cm: t.tween_property(self, "global_position", cm.global_position - cm.global_basis.z * .6 - cm.global_basis.x * .22 - Vector3.UP * .25, .42).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+		t.tween_property(self, "scale", Vector3(.05, .05, .004), .42).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD); t.chain().tween_callback(queue_free); return
+	if pure: # carboniza, racha em brasa e se desfaz em cinzas
+		rite = ""; Fx.ash(global_position, height, home.y, player.global_position.y); t.tween_property(self, "position:y", position.y + .35, 1.5)
+		if mat:
+			var g0: float = mat.get_shader_parameter("gain"); var rc: Color = mat.get_shader_parameter("rim_col"); mat.set_shader_parameter("weak", 0.0); mat.set_shader_parameter("flash", 0.0)
+			t.tween_method(func(v): mat.set_shader_parameter("gain", lerpf(g0, .05, v)); mat.set_shader_parameter("rim_col", rc.lerp(Color(1, .42, .10), v)); mat.set_shader_parameter("add_col", Vector3(1, .7, .3) * .8 * (1 - v)), 0.0, 1.0, .5)
+			t.tween_method(func(v): mat.set_shader_parameter("dissolve", v), 0.0, 1.0, 1.45).set_delay(.25).set_ease(Tween.EASE_IN)
+			for a in find_children("*", "BoneAttachment3D", true, false):
+				for n in a.get_children():
+					if n is Light3D: t.tween_property(n, "light_energy", 0.0, .6)
+					elif n is Node3D: t.tween_property(n, "scale", Vector3.ONE * .01, .5).set_delay(.35).set_ease(Tween.EASE_IN)
+		else: t.tween_property(self, "scale", Vector3(.7, .02, .7), 1.1).set_ease(Tween.EASE_IN)
 		t.chain().tween_callback(queue_free); return
 	if c:
 		t.tween_property(self, "scale", Vector3.ONE * 0.05, 0.35).set_ease(Tween.EASE_IN); t.tween_property(self, "global_position", player.global_position + Vector3.UP * 1.2, 0.35)
@@ -121,6 +144,7 @@ func _physics_process(dt: float) -> void:
 	capturing = false
 	if mat:
 		mat.set_shader_parameter("flash", flash * 0.7); mat.set_shader_parameter("weak", 1.0 if weak else 0.0)
+	if rite != "": _writhe(); return
 	if spawn_t > 0:
 		spawn_t -= dt
 		if mat: mat.set_shader_parameter("dissolve", clampf(spawn_t / 0.9, 0, 1))

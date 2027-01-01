@@ -9,8 +9,9 @@ func _init() -> void:
 	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mt.cull_mode = BaseMaterial3D.CULL_DISABLED; mt.vertex_color_use_as_albedo = true; material_override = mt
 
 ## `amp`: quanto os fios ondulam; `helix`: giram em volta do eixo em vez de tremer.
-func link(a: Vector3, b: Vector3, c: Color, strands := 4, amp := .22, w := .035, helix := false, dt := .016) -> void:
-	t += dt; global_transform = Transform3D.IDENTITY; im.clear_surfaces(); var cam := get_viewport().get_camera_3d(); var d := b - a; var L := d.length()
+func link(a: Vector3, b: Vector3, c: Color, strands := 4, amp := .22, w := .035, helix := false, dt := .016, keep := false) -> void:
+	t += dt; global_transform = Transform3D.IDENTITY; if not keep: im.clear_surfaces()
+	var cam := get_viewport().get_camera_3d(); var d := b - a; var L := d.length()
 	if cam == null or L < .05: return
 	d /= L; var s := d.cross(Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT).normalized(); var u := s.cross(d); var n := 18
 	for k in strands:

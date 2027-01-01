@@ -147,6 +147,7 @@ func _foe_gone(f: Foe, cap: bool) -> void:
 		player.stats.caps += 1; caps[f.id] += 1; gain(int(8 * k), int(6 * k), f.center()); player.energy = player.energy_max; player.add_corruption(-8)
 		for p in Game.POWERS:
 			if Game.POWERS[p].from == f.id and Game.captured[f.id] == 0 and caps[f.id] == 1 and Game.power_lv[p] < Game.MAX_LV: Game.power_lv[p] += 1; unlocked.append(p); hud.unlock(p); Sfx.play("burst", .6); player.cds[p] = 0
+	elif f.photo: player.stats.kills += 1; player.heal(14); player.rites.add(20); gain(int(12 * k), int(5 * k), f.center()); Fx.number(f.center() + Vector3.UP * .8, "PRESA NA FOTO" if f.id == "bride" else "PRESO NA FOTO", Color(.86, .93, 1), 1.2)
 	elif f.pure: player.stats.kills += 1; player.heal(14); player.add_corruption(-12); player.rites.add(20); gain(int(10 * k), int(4 * k), f.center()); Fx.number(f.center() + Vector3.UP * .8, "PURIFICADO", Rites.GOLD, 1.2)
 	elif f.id != "gravedigger":
 		player.rites.add(12)

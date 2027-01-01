@@ -9,6 +9,16 @@ static func make(id: String) -> Node3D:
 	for i in 4: if _c[id][i]: Mats.mesh(_c[id][i], mats[i], Vector3.ZERO, n)
 	return n
 
+## Câmera espiritual: caixa de madeira e latão, fole, lente e o prato do clarão.
+static func camera() -> Node3D:
+	var n := Node3D.new(); var wood := Mats.solid(Color(.16, .075, .04), .5); var brass := Mats.solid(Color(.62, .44, .18), .3, .85); var black := Mats.solid(Color(.05, .05, .06), .7); var gl := Mats.glow(Color(.55, .8, 1), 1.6)
+	Mats.box(Vector3(.17, .125, .06), wood, Vector3.ZERO, n); Mats.box(Vector3(.178, .012, .066), brass, Vector3(0, .060, 0), n); Mats.box(Vector3(.178, .012, .066), brass, Vector3(0, -.060, 0), n); Mats.box(Vector3(.05, .032, .05), black, Vector3(0, .083, 0), n); Mats.box(Vector3(.032, .018, .004), gl, Vector3(0, .083, .026), n)
+	for i in 4: Mats.box(Vector3(.12 - i * .012, .10 - i * .011, .012), black if i % 2 == 0 else wood, Vector3(0, -.004, -.038 - i * .014), n)
+	var l := Mats.cyl(.034, .038, .05, brass, Vector3(0, -.004, -.115), n); l.rotation.x = PI / 2; var rod := Mats.cyl(.006, .006, .12, brass, Vector3(-.10, .05, 0), n); rod.rotation.z = .25
+	var d := Mats.cyl(.052, .018, .03, brass, Vector3(-.118, .125, -.012), n); d.rotation.x = -PI / 2; Mats.sphere(.017, gl, Vector3(-.118, .125, -.03), n); Mats.box(Vector3(.09, .055, .003), black, Vector3(0, -.008, .0315), n); var g2 := Mats.glow(Color(1, .5, .2), 1.2); for i in 3: Mats.box(Vector3(.008, .008, .004), g2 if i == 0 else brass, Vector3(.066, .03 - i * .02, .031), n)
+	for m in n.find_children("*", "GeometryInstance3D", true, false): m.layers = 1 << 11; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n
+
 static func _st() -> Array:
 	var a := []
 	for i in 4: var s := SurfaceTool.new(); s.begin(Mesh.PRIMITIVE_TRIANGLES); a.append(s)

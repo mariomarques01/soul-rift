@@ -94,6 +94,24 @@ func pillar(pos: Vector3, c: Color, w: float, ht: float, dur: float) -> void:
 	for i in 3: var q := Mats.mesh(Mats.quad(), mt, Vector3(0, ht / 2, 0), n); q.scale = Vector3(w, ht / 2, 1); q.rotation.y = PI * i / 3; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var t := n.create_tween(); n.scale = Vector3(.05, 1, .05); t.tween_property(n, "scale", Vector3.ONE, .14); t.tween_interval(maxf(.01, dur - .5)); t.tween_method(func(v): mt.set_shader_parameter("power", v), 1.6, 0.0, .36); t.tween_callback(n.queue_free)
 
+## Corpo que vira cinzas: flocos cinzentos que sobem e caem, brasas, e um montinho que fica no chão.
+func ash(pos: Vector3, h: float, _y: float, floor_y: float) -> void:
+	if not ok(): return
+	var low: bool = Game.opt.quality == 0
+	for e in 2:
+		var q := CPUParticles3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(.045, .030) if e == 0 else Vector2(.035, .035); q.mesh = qm; q.one_shot = true; q.explosiveness = .12; q.amount = ([150, 60] if low else [280, 110])[e]; q.lifetime = 2.8 if e == 0 else 1.9; q.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; q.emission_box_extents = Vector3(.42, h * .46, .36)
+		q.direction = Vector3.UP; q.spread = 70; q.initial_velocity_min = .15; q.initial_velocity_max = 1.1 + e * .9; q.gravity = Vector3(0, -.55 if e == 0 else 1.1, 0); q.tangential_accel_min = .6; q.tangential_accel_max = 2.2; q.radial_accel_min = -1.0; q.radial_accel_max = .2; q.damping_min = .4; q.damping_max = 1.0; q.angle_min = 0; q.angle_max = 360; q.angular_velocity_min = -220; q.angular_velocity_max = 220; q.scale_amount_min = .5; q.scale_amount_max = 1.7
+		var g := Gradient.new(); g.set_color(0, Color(1.0, .55, .2, 1) if e == 0 else Color(2.4, 1.3, .4, 1)); g.add_point(.12, Color(.46, .45, .45, .95) if e == 0 else Color(2.0, .7, .15, 1)); g.set_color(g.get_point_count() - 1, Color(.30, .29, .29, 0) if e == 0 else Color(.6, .08, .02, 0)); q.color_ramp = g; q.material_override = ash_mat(e)
+		root.add_child(q); q.global_position = pos + Vector3.UP * h * .5; q.emitting = true; q.create_tween().tween_callback(q.queue_free).set_delay(6)
+	var m := Mats.sphere(1, Mats.solid(Color(.20, .19, .185), 1.0), Vector3.ZERO, root); m.global_position = Vector3(pos.x, floor_y, pos.z); m.scale = Vector3(.1, .01, .1); m.reset_physics_interpolation(); var t := m.create_tween(); t.tween_property(m, "scale", Vector3(.46, .085, .40), 1.8).set_delay(.5); t.tween_interval(9); t.tween_property(m, "scale:y", .001, 1.5); t.tween_callback(m.queue_free)
+var _am := []
+func ash_mat(e: int) -> StandardMaterial3D:
+	if _am.is_empty():
+		for i in 2:
+			var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if i else BaseMaterial3D.BLEND_MODE_MIX; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.billboard_keep_scale = true; m.vertex_color_use_as_albedo = true; if i: m.albedo_texture = _dot()
+			_am.append(m)
+	return _am[e]
+
 ## Pedaços do chão que sobem girando em volta de alguém preso no ar.
 func debris(o: Node3D, dur: float) -> void:
 	if not ok(): return
