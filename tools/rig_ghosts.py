@@ -89,6 +89,7 @@ def rig(name, cfg, src):
             if (name == 'ceifador' and (hi[0] < -.40 or lo[0] < -.6)) or (name == 'bruxa' and hi[0] < -.38 and (lo[0] < -.5)): put(ix, 'hand.r', 1); kind = 'arma'
             elif name == 'devorador' and lo[1] > 1.3 and not mid and abs(c[0]) > .5 and c[1] > 1.45: put(ix, f'claw.{s}', 1)
             elif name == 'necromante' and not mid and np.abs(X[:, 0]).min() > .25 and hi[1] - lo[1] > .6: put(ix, f'fore.{s}', 1) # manga longa
+            elif name == 'devorador' and abs(c[0]) > .78 and c[1] < 1.15 and hi[1] < 1.3: put(ix, f'hand.{s}', 1) # garras das mãos
             elif lo[1] > ny - .06 and abs(c[0]) < .26: put(ix, 'head', 1)
             elif hi[1] <= lg[1] + .16 and not mid and not (hand < .22 and lo[1] > lg[1] * .8): w, _ = chain(X, G[s]); w[:, 1] += w[:, 2]; put(ix, f'leg.{s}', w[:, 0]); put(ix, f'shin.{s}', w[:, 1])
             elif lo[1] < lg[1] * .95 and hi[1] > hy + .05 and not (ad < .16 and name == 'necromante'): # saia: balança e acompanha as pernas

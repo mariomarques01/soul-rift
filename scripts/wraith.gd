@@ -75,6 +75,8 @@ func _pose(s: String, dt: float) -> void:
 				if up and i == 0: p["leg" + bone] = Vector3(-58, 0, 24 * q[1]); p["shin" + bone] = Vector3(-26 + 18 * sin(st * 20), 0, 0)
 		body.set_pose(p, 160); return
 	if id == "bruxa" and s in ["cast", "raise"]: p["arm.r"] = Vector3(-34, 0, -10); p["fore.r"] = Vector3(-24, 0, 0) # o cajado fica de pé
+	elif id == "ceifador" and P.has(s) and s != "idle" and s != "stalk": # a lâmina vai para trás e desce à frente
+		var w := { wind = -42.0, lunge = 78.0 }.get(s, 6.0) as float; p["hand.r"] = Vector3(w - p.get("arm.r", p["arm.l"]).x - p.get("fore.r", p["fore.l"]).x, 0, 0)
 	elif id == "necromante" and s in ["cast", "raise"]: var k := .42 if s == "cast" else .62; p["arm.l"] *= k; p["fore.l"] = Vector3(-26, 0, 0)
 	if c.fl: p["skirt"] = p.get("skirt", Vector3.ZERO) + Vector3(-7 * go_k + 4 * sin(st * 1.9), 0, 4 * sin(st * 1.3))
 	else:
