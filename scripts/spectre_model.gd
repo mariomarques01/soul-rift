@@ -11,6 +11,7 @@ var pose := {}
 var t := randf() * 10
 var twitch := 0.0
 var stiff := 70.0
+var gait: Gait             # passos, voo e tecido
 var human := false         # sem espasmos nem tremor de espectro
 static var _res := {}
 
@@ -21,9 +22,11 @@ static func make(n: String, params: Dictionary) -> SpectreModel:
 	if ResourceLoader.exists(tx + ".png"): s.mat.set_shader_parameter("use_tex", 1.0); s.mat.set_shader_parameter("skin_tex", load(tx + ".png")); if ResourceLoader.exists(tx + "_n.png"): s.mat.set_shader_parameter("skin_n", load(tx + "_n.png")); s.mat.set_shader_parameter("fabric_n", load("res://assets/spectres/fabric_n.png")); s.mat.set_shader_parameter("lace_tex", load("res://assets/spectres/lace.png"))
 	for i: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false): i.material_override = s.mat; i.extra_cull_margin = 1.5
 	for b in s.skel.get_bone_count(): var k := s.skel.get_bone_name(b).replace("_", "."); s.bones[k] = b; s.cur[k] = Vector3.ZERO; s.vel[k] = Vector3.ZERO
+	if Gait.has(n): s.gait = Gait.new(s, n)
 	return s
 
 func attach(bone: String, n: Node3D) -> void:
+	if bone == "chest" and bones.has("upper"): bone = "upper"; n.position -= skel.get_bone_rest(bones.upper).origin # o peito é a metade de cima da coluna
 	var a := BoneAttachment3D.new(); a.bone_name = skel.get_bone_name(bones[bone]); skel.add_child(a); a.add_child(n)
 
 ## Solta da memória os fantasmas que não estão nesta missão.
@@ -51,9 +54,16 @@ func flinch(k: float, side := 0.0) -> void:
 
 func _process(dt: float) -> void:
 	dt = minf(dt, .033); t += dt; twitch = maxf(0, twitch - dt); if not human and randf() < dt * .28: twitch = .16
+	if gait: gait.sense(dt); gait.layer(dt)
 	for b in bones:
 		if b == "root": continue
 		var g: Vector3 = pose.get(b, Vector3.ZERO); var n := float(bones[b]); if not human: g += Vector3(sin(t * 1.3 + n), sin(t * .9 + n * 2), sin(t * 1.1 + n * 3)) * (3.0 if b.begins_with("fore") or b.begins_with("hand") else 1.6)
 		if twitch > 0 and (b == "head" or b.begins_with("hand")): g += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 13
 		vel[b] += ((g - cur[b]) * stiff - vel[b] * 2 * sqrt(stiff) * .8) * dt; cur[b] += vel[b] * dt
-		skel.set_bone_pose_rotation(bones[b], Quaternion.from_euler(cur[b] * PI / 180.0))
+		var e: Vector3 = cur[b]
+		if gait:
+			if b == "upper": e = cur.chest + gait.add.get("chest", Vector3.ZERO)
+			else: e += gait.add.get(b, Vector3.ZERO)
+			if b == "upper" or b == "chest" and bones.has("upper"): e *= .5
+		skel.set_bone_pose_rotation(bones[b], Quaternion.from_euler(e * PI / 180.0))
+	if gait: gait.solve(dt)

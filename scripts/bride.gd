@@ -57,7 +57,7 @@ func think(dt: float) -> void:
 		"idle", "stalk":
 			face(d, dt, 6); heat = move_toward(heat, 0, dt * 2); var want := 6.5
 			var mv := dir.cross(Vector3.UP) * side * 1.7 + dir * clampf(dist - want, -1, 1) * 2.4
-			position += mv * speed_k * dt
+			glide(mv * speed_k, dt, 3.0)
 			if fmod(st, 3.0) < dt: side = -side
 			if cool <= 0:
 				if dist < 7.5 and (shots >= 2 or randf() < .35): shots = 0; yaw = atan2(d.x, d.z); go("scream"); Fx.warn(global_position, 7.5, .95 / speed_k, Color("ff4fa8"), .5, yaw + PI); Sfx.at("charge", global_position, .8, .8)

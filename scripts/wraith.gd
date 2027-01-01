@@ -34,7 +34,6 @@ var c: Dictionary
 var cool := 1.4
 var heat := 0.0
 var fade := 1.0
-var ph := 0.0
 var side := 1.0
 var seen_t := 0.0
 var yaw := 0.0
@@ -50,10 +49,15 @@ var dead_kin: Array = []  # mortos erguidos pelo Necromante
 static func model(k: String) -> SpectreModel:
 	var d: Dictionary = T[k]; return SpectreModel.make(k, { rim_col = Game.ENTITIES[k].color, rim = d.rim, gain = .74, fade_h = .30 if d.fl else 0.0, atlas = 1.0, lit = d.lit, wind = 0.0 })
 static func make(k: String) -> Wraith:
-	var w := Wraith.new(); var d: Dictionary = T[k]; w.id = k; w.c = d; w.hp_max = d.hp; w.radius = d.r; w.height = d.h; w.tint = Game.ENTITIES[k].color; w.body = model(k); w.add_child(w.body); w.mat = w.body.mat; w.body.set_pose(P.idle)
+	var w := Wraith.new(); var d: Dictionary = T[k]; w.id = k; w.c = d; w.hp_max = d.hp; w.radius = d.r; w.height = d.h; w.tint = Game.ENTITIES[k].color; w.body = model(k); w.add_child(w.body); w.mat = w.body.mat; w.body.set_pose(P.idle); w.body.gait.stepped.connect(w._step)
 	if k in ["infernal", "devorador", "bruxa"]: var l := Mats.omni(w.tint, 1.5, 3.6, Vector3(0, .1, .6), w); w.remove_child(l); w.body.attach("chest", l)
 	return w
 
+## Pisada audível: pesada no Carcereiro e no Devorador, leve na Criança.
+func _step(k: float) -> void:
+	if not alive or not real or player == null or spawn_t > 0 or fade < .5: return
+	Sfx.at("step", global_position, .5 + .5 * minf(k, 1.6), 1.35 - .5 * minf(k, 1.5))
+	if k > .8 and to_player().length() < 7: Fx.kick(.05 * k)
 func demo(s: String) -> void: _pose(s, 0); body.set_pose(body.pose, 400)
 func tks() -> Array: return c.tk
 func voices() -> Array: return c.vo
@@ -62,27 +66,17 @@ func tk_pose(s: String) -> void: _pose(s, 0); body.stiff = 110; body.position.y 
 func weak_move(dt: float) -> void: heat = 0; fade = 1; freeze(false); _pose("weak", dt); body.stiff = 40; body.position.y = -.14 if c.fl else 0.0; face(to_player(), dt, 3); _paint()
 func _paint() -> void: mat.set_shader_parameter("alpha", fade); mat.set_shader_parameter("heat", heat * .6)
 
-## Pose da cena + passos. Quem flutua ondula; quem anda alterna as pernas; o Rastejante move seis.
+## Pose da cena. Passos, voo e tecido ficam com o Gait, que lê o deslocamento do corpo.
 func _pose(s: String, dt: float) -> void:
-	var p: Dictionary = P.get(s, P.idle).duplicate(); var v := 0.0
-	if dt > 0: var d := position - was; d.y = 0; v = minf(d.length() / dt, 14); was = position
-	var go_k := clampf(v / 2.2, 0, 1)
+	var p: Dictionary = P.get(s, P.idle).duplicate()
 	if id == "rastejante":
-		ph += dt * (4 + v * 2.6); var up := s in ["wind", "cast", "raise", "seize"]; p = { chest = Vector3(-26 if up else 4 * sin(ph * .5), 0, 3 * sin(ph)), head = Vector3(-18 if up else 6 * sin(st * 2), 14 * sin(st * 1.3), 0), tail = Vector3(16 if s == "weak" else 8 * sin(ph * .5), 0, 0) }
-		for i in 3:
-			for q in [["l", 1.0], ["r", -1.0]]:
-				var a := ph + PI * (i + (0 if q[1] > 0 else 1)); var lift := maxf(0, sin(a)) * go_k; var bone := "%d.%s" % [i + 1, q[0]]; p["leg" + bone] = Vector3(0, -cos(a) * 20 * go_k * q[1], (lift * 20 - (16 if s == "weak" else 0)) * q[1]); p["shin" + bone] = Vector3(0, 0, -lift * 10 * q[1])
-				if up and i == 0: p["leg" + bone] = Vector3(-58, 0, 24 * q[1]); p["shin" + bone] = Vector3(-26 + 18 * sin(st * 20), 0, 0)
+		var up := s in ["wind", "cast", "raise", "seize"]; p = { chest = Vector3(-26 if up else 0, 0, 0), head = Vector3(-18 if up else 0, 0, 0), tail = Vector3(16 if s == "weak" else 0, 0, 0) }
+		if up: for q in [["l", 1.0], ["r", -1.0]]: p["leg1." + q[0]] = Vector3(-58, 0, 24 * q[1]); p["shin1." + q[0]] = Vector3(-26 + 18 * sin(st * 20), 0, 0)
 		body.set_pose(p, 160); return
 	if id == "bruxa" and s in ["cast", "raise"]: p["arm.r"] = Vector3(-34, 0, -10); p["fore.r"] = Vector3(-24, 0, 0) # o cajado fica de pé
 	elif id == "ceifador" and P.has(s) and s != "idle" and s != "stalk": # a lâmina vai para trás e desce à frente
 		var w := { wind = -42.0, lunge = 78.0 }.get(s, 6.0) as float; p["hand.r"] = Vector3(w - p.get("arm.r", p["arm.l"]).x - p.get("fore.r", p["fore.l"]).x, 0, 0)
 	elif id == "necromante" and s in ["cast", "raise"]: var k := .42 if s == "cast" else .62; p["arm.l"] *= k; p["fore.l"] = Vector3(-26, 0, 0)
-	if c.fl: p["skirt"] = p.get("skirt", Vector3.ZERO) + Vector3(-7 * go_k + 4 * sin(st * 1.9), 0, 4 * sin(st * 1.3))
-	else:
-		ph = wrapf(ph + dt * (2.2 + v * (2.3 if height > 1.5 else 3.4)), 0, TAU); var a := 30.0 * go_k
-		for q in [["l", 0.0], ["r", PI]]: var w := ph + float(q[1]); p["leg." + q[0]] = Vector3(-sin(w) * a, 0, 0); p["shin." + q[0]] = Vector3(maxf(0, cos(w)) * 50 * go_k, 0, 0)
-		if s in ["idle", "stalk"]: p["arm.r"] = Vector3(p["arm.l"].x + sin(ph) * 16 * go_k, 0, -p["arm.l"].z); p["arm.l"] += Vector3(-sin(ph) * 16 * go_k, 0, 0)
 	if id == "devorador": var k := 26.0 * sin(st * 3) if s != "cast" else -30 + 16 * sin(st * 17); p["claw.l"] = Vector3(k * .4, 0, k); p["claw.r"] = Vector3(k * .4, 0, -k)
 	body.set_pose(p, 190.0 if s in ["wind", "lunge", "cast", "raise"] else 62.0)
 
@@ -183,14 +177,14 @@ func _hunt(dt: float, d: Vector3, L: float, dir: Vector3, seen: bool) -> void:
 				go("vanish"); Sfx.at("teleport", global_position, .8)
 			return
 		face(d, dt, 14); var o := position - home; o.y = 0
-		if L > 1.9 and (bounds <= 0 or o.length() < bounds - .1 or o.dot(dir) < 0): position += dir * sp * dt
+		if L > 1.9 and (bounds <= 0 or o.length() < bounds - .1 or o.dot(dir) < 0): glide(dir * sp, dt, 9)
 		elif L > 2.7: tk = minf(tk, .4) # você saiu do alcance: a garganta aperta de longe
 		elif cool <= 0: aim = dir; _wind(2.9, 1.0, .5)
 		return
 	face(d, dt, 7)
 	if c.far > 0: mv = dir * clampf(L - c.far, -1, 1) + dir.cross(Vector3.UP) * side * .75; if fmod(st, 2.6) < dt: side = -side
 	elif L > 1.9: mv = dir
-	position += mv * sp * dt; if cool > 0: return
+	glide(mv * sp, dt, 3.5 if c.fl else 6.0); if cool > 0: return
 	match id:
 		"crianca":
 			if L < 5.5: aim = dir; _wind(3.4, .25, .55); Sfx.at("laugh", global_position, 1, 1.3)

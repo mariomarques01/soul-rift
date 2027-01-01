@@ -65,6 +65,63 @@ def bride_uv(P, N, uv, c):
             t, d = zip(*(seg(X * (1, 1, 0), a, b) for a, b in zip(Q[:-1], Q[1:]))); w = np.argmin(d, 0); t = np.array(t)[w, np.arange(len(X))]; A = np.array(T)[w]; B = np.array(T)[w + 1]; e = B - A; e /= np.linalg.norm(e * (1, 1.5), axis=1)[:, None]; side = np.stack([-e[:, 1] * 1.5, e[:, 0] / 1.5], 1)
             D = np.array(Q)[w + 1] - np.array(Q)[w]; D /= np.linalg.norm(D, axis=1)[:, None]; l = N[i, 0] * D[:, 1] - N[i, 1] * D[:, 0]; uv[i] = A + (B - A) * t[:, None] + side * (l * .017)[:, None]
     return uv
+WALK = ('crianca', 'carcereiro', 'imitador', 'devorador', 'infernal')
+def refine(name, P, W, J, par, ids, cloth, sleeves):
+    """Segunda passada (já em metros): coluna dupla, pés, dedos e correntes de ossos no tecido."""
+    n = len(P); z = lambda: np.zeros(n)
+    def add(b, p, up): J[b] = np.array(p, float); par[b] = up; W[b] = z()
+    def move(a, b, w): d = W[a] * w; W[a] = W[a] - d; W[b] = W[b] + d
+    def ring(g, up, ix, yt, yb, N, L, share, z0=0.):
+        """N correntes de L ossos em volta de um eixo; `share` é quanto de cada vértice vai para o tecido"""
+        X = P[ix]; th = np.arctan2(X[:, 0], X[:, 2] - z0); rad = np.hypot(X[:, 0], X[:, 2] - z0); u = np.clip((yt - X[:, 1]) / (yt - yb), 0, 1)
+        for k in range(N):
+            a = 2 * np.pi * k / N; near = np.cos(th - a) > np.cos(np.pi / N * 1.3)
+            def at(lo, hi, d): q = near & (u >= lo) & (u <= hi); return np.median(rad[q]) if q.sum() > 3 else d
+            r0 = at(0, .3, .16 * (yt - yb)); r1 = max(at(.65, 1, r0 * 1.3), r0 * .8); A = np.array((np.sin(a) * r0, yt, z0 + np.cos(a) * r0)); B = np.array((np.sin(a) * r1, yb, z0 + np.cos(a) * r1))
+            for j in range(L): add(f'c.{g}{k}.{j + 1}', A + (B - A) * j / L, up if j == 0 else f'c.{g}{k}.{j}')
+        f = (th / (2 * np.pi) * N) % N; i0 = f.astype(int) % N; t = f - np.floor(f); t = ss(.1, .9, t); lv = [ss(j / L - .02, j / L + .6 / L, u) for j in range(L)] + [np.zeros(len(ix))]
+        for j in range(L):
+            w = share * (lv[j] - lv[j + 1])
+            for k, q in ((i0, 1 - t), ((i0 + 1) % N, t)):
+                for kk in range(N): m = k == kk; W[f'c.{g}{kk}.{j + 1}'][ix[m]] += (w * q)[m]
+        return share * lv[0]
+    hy = J['hips'][1]; down = [b for b in W if b in ('skirt', 'tail', 'veil')]
+    if name == 'rastejante':
+        for k in [b[3:] for b in list(J) if b.startswith('leg')]:
+            ix = np.where(W['leg' + k] + W['shin' + k] > .5)[0]; X = P[ix]; f = X[X[:, 1] < X[:, 1].min() + .12].mean(0); f[1] = .10; add('foot' + k, f, 'shin' + k); move('shin' + k, 'foot' + k, ss(.20, .10, P[:, 1]))
+        return
+    if name == 'observer': # a cauda em espiral vira uma corrente de quatro ossos
+        ix = np.where(W['tail'] + W['hips'] > .01)[0]; yb = P[ix, 1].min(); yt = hy - .05; w = W['tail'] + W['hips']; u = np.clip((yt - P[:, 1]) / (yt - yb), 0, 1); W['tail'] = z(); W['hips'] = z(); lv = [ss(j / 4 - .04, j / 4 + .2, u) for j in range(4)] + [z()]; W['hips'] = w * (1 - lv[0])
+        for j in range(4):
+            y = yt + (yb - yt) * j / 4; q = ix[np.abs(P[ix, 1] - y) < .12]; add(f'c.tl0.{j + 1}', (0, y, 0), 'hips' if j == 0 else f'c.tl0.{j}'); W[f'c.tl0.{j + 1}'] = w * (lv[j] - lv[j + 1])
+    elif cloth is not None and cloth.any():
+        ix = np.where(cloth)[0]; take = sum(W.get(b, z()) for b in ('skirt', 'leg.l', 'leg.r', 'shin.l', 'shin.r', 'hips'))[ix]
+        for b in ('skirt', 'leg.l', 'leg.r', 'shin.l', 'shin.r', 'hips'):
+            if b in W: W[b][ix] = 0
+        used = ring('sk', 'hips', ix, hy - .02, P[ix, 1].min(), 8, 2, take); W['hips'][ix] += take - used
+    if 'veil' in W:
+        ix = np.where(W['veil'] > 0)[0]; t = (W['veil'] + W['chest'] + W['head'])[ix]; W['veil'][ix] = 0; W['chest'][ix] = 0; W['head'][ix] = 0
+        used = ring('vl', 'head', ix, J['veil'][1], P[ix, 1].min(), 6, 2, t, -.03); W['head'][ix] += t - used
+    for s, ix in sleeves: # mangas longas
+        X = P[ix]; yt = X[:, 1].max() - .18; yb = X[:, 1].min(); u = np.clip((yt - X[:, 1]) / (yt - yb), 0, 1); a = X[X[:, 1] > yt - .1].mean(0); b = X[X[:, 1] < yb + .15].mean(0); lv = [ss(0, .35, u), ss(.42, .8, u)]
+        for j in (0, 1): add(f'c.sv{"lr".index(s)}.{j + 1}', a + (b - a) * j / 2, f'fore.{s}' if j == 0 else f'c.sv{"lr".index(s)}.1')
+        W[f'fore.{s}'][ix] = 1 - lv[0]; W[f'c.sv{"lr".index(s)}.1'][ix] = lv[0] - lv[1]; W[f'c.sv{"lr".index(s)}.2'][ix] = lv[1]
+    for b in down: W.pop(b); J.pop(b, None); par.pop(b, None)
+    for b in ('skirt', 'tail', 'veil'): J.pop(b, None); par.pop(b, None)
+    # coluna: metade da curva no abdome, metade no peito
+    y = J['chest'][1] + (J['head'][1] - J['chest'][1]) * .5; add('upper', (0, y, 0), 'chest'); move('chest', 'upper', ss(y - .14, y + .14, P[:, 1]))
+    for b in J:
+        if b != 'upper' and (b.startswith('arm') or b.startswith('claw') or b == 'head'): par[b] = 'upper'
+    for s, k in (('l', 1), ('r', -1)):
+        if f'shin.{s}' in J: # tornozelo: a bota inteira gira no pé
+            leg = np.where(W[f'shin.{s}'] > .5)[0]; X = P[leg]; h = .075 * P[:, 1].max() if name != 'crianca' else .10; q = X[np.abs(X[:, 1] - h) < .05]; q = q if len(q) else X; c = np.array((q[:, 0].mean(), h, min(q[:, 2].mean(), .02))); add(f'foot.{s}', c, f'shin.{s}')
+            for ix in ids:
+                if W[f'shin.{s}'][ix].min() > .4 and P[ix, 1].max() < h * 2.9: W[f'foot.{s}'][ix] = W[f'shin.{s}'][ix] + W[f'leg.{s}'][ix]; W[f'shin.{s}'][ix] = 0; W[f'leg.{s}'][ix] = 0
+                else: m = np.zeros(n, bool); m[ix] = True; move(f'shin.{s}', f'foot.{s}', ss(h * 1.25, h * .6, P[:, 1]) * m)
+        ix = np.where(W.get(f'hand.{s}', z()) > .6)[0]
+        if len(ix) and not (s == 'r' and name in ('ceifador', 'bruxa')): # dedos fecham no meio da mão
+            o = J[f'hand.{s}']; X = P[ix]; d = X.mean(0) - o; d /= np.linalg.norm(d) + 1e-9; t = (X - o) @ d; L = np.percentile(t, 97); add(f'fing.{s}', o + d * L * .48, f'hand.{s}'); w = z(); w[ix] = ss(.38 * L, .62 * L, t); move(f'hand.{s}', f'fing.{s}', w)
+
 def rig(name, cfg, src):
     j, acc, im = load(os.path.join(src, cfg[0] + '.glb')); V = [[] for _ in range(6)]; n0 = 0 # P N UV C I parte
     for m in j['meshes']:
@@ -81,6 +138,7 @@ def rig(name, cfg, src):
     def bone(n, p, up): J[n] = np.array(p, float); par[n] = up
     W = {}
     def put(ix, n, w): W.setdefault(n, np.zeros(len(P)))[ix] += w
+    cloth = np.zeros(len(P), bool); sleeves = []
     ids = [np.where(part == k)[0] for k in np.unique(part)]
     bone('root', (0, 0, 0), None)
     if name == 'rastejante':
@@ -115,27 +173,27 @@ def rig(name, cfg, src):
             elif abs(c[0]) > wr[0] - (.1 if name == 'bride' else .22) and c[1] < wr[1] + .06 and c[1] > wr[1] - .4 and not mid and hi[1] < wr[1] + .12: put(ix, f'hand.{s}', 1)
             elif not mid and hi[0] - lo[0] > .35 and hi[1] > sh[1] and lo[1] < wr[1] + .05:
                 w, _ = chain(X, A[s]); w0 = ss(sh[0] - .08, sh[0] + .06, np.abs(X[:, 0])); put(ix, 'chest', w[:, 0] * (1 - w0)); put(ix, f'arm.{s}', w[:, 0] * w0); put(ix, f'fore.{s}', w[:, 1]); put(ix, f'hand.{s}', w[:, 2])
-            else: u = ss(hy - .04, hy + .2, X[:, 1]); d = ss(hy, hy * .35, X[:, 1]); h = ss(ny - .05, ny + .05, X[:, 1]); put(ix, 'chest', u * (1 - h)); put(ix, 'head', u * h); put(ix, 'hips', (1 - u) * (1 - d)); put(ix, low, (1 - u) * d)
+            else: u = ss(hy - .04, hy + .2, X[:, 1]); d = ss(hy, hy * .35, X[:, 1]); h = ss(ny - .05, ny + .05, X[:, 1]); put(ix, 'chest', u * (1 - h)); put(ix, 'head', u * h); put(ix, 'hips', (1 - u) * (1 - d)); put(ix, low, (1 - u) * d); cloth[ix] = (name == 'bride') & (lo[1] < hy * .8)
     else:
         _, _, hy, ny, sh, el, wr, lg, kn, down = cfg; bone('hips', (0, hy, 0), 'root'); bone('chest', (0, hy + .18, 0), 'hips'); bone('head', (0, ny, 0), 'chest'); bone('skirt', (0, hy, 0), 'hips'); A = {}; G = {}
         for s, k in (('l', 1), ('r', -1)):
             a = [np.array((q[0] * k, q[1], 0.)) for q in (sh, el, wr)]
             if s == 'r' and name == 'ceifador': a[2] = np.array((-.47, 1.19, .07)); a[1] = np.array((-.40, 1.22, 0))
-            if s == 'r' and name == 'bruxa': a[2] = np.array((-.50, .97, .02))
+            if s == 'r' and name == 'bruxa': a[2] = np.array((-.49, 1.06, .05))
             A[s] = a; G[s] = [np.array((q[0] * k, q[1], 0.)) for q in (lg, kn, (kn[0] * 1.1, .05))]
             for n, q, u in zip(('arm', 'fore', 'hand'), a, ('chest', f'arm.{s}', f'fore.{s}')): bone(f'{n}.{s}', q, u)
             bone(f'leg.{s}', G[s][0], 'hips'); bone(f'shin.{s}', G[s][1], f'leg.{s}')
             if name == 'devorador': bone(f'claw.{s}', (.33 * k, 1.66, -.03), 'chest')
         for ix in ids:
             X = P[ix]; lo, hi = X.min(0), X.max(0); c = X.mean(0); s = 'l' if c[0] > 0 else 'r'; mid = lo[0] < -.02 and hi[0] > .02; ad = min(seg(c[None], A[s][0], A[s][1])[1][0], seg(c[None], A[s][1], A[s][2])[1][0]); hand = np.linalg.norm(c - A[s][2])
-            if (name == 'ceifador' and (hi[0] < -.40 or lo[0] < -.6)) or (name == 'bruxa' and hi[0] < -.38 and (lo[0] < -.5)): put(ix, 'hand.r', 1); kind = 'arma'
+            if (name == 'ceifador' and (hi[0] < -.40 or lo[0] < -.6)) or (name == 'bruxa' and hi[0] < -.38 and (lo[0] < -.5)): put(ix, 'hand.r', 1); P[ix] += np.array((.105, 0, .065)) * (name == 'bruxa') # o cajado encosta nos dedos
             elif name == 'devorador' and lo[1] > 1.3 and not mid and abs(c[0]) > .5 and c[1] > 1.45: put(ix, f'claw.{s}', 1)
-            elif name == 'necromante' and not mid and np.abs(X[:, 0]).min() > .25 and hi[1] - lo[1] > .6: put(ix, f'fore.{s}', 1) # manga longa
+            elif name == 'necromante' and not mid and np.abs(X[:, 0]).min() > .25 and hi[1] - lo[1] > .6: put(ix, f'fore.{s}', 1); sleeves.append((s, ix)) # manga longa
             elif name == 'devorador' and abs(c[0]) > .78 and c[1] < 1.15 and hi[1] < 1.3: put(ix, f'hand.{s}', 1) # garras das mãos
             elif lo[1] > ny - .06 and abs(c[0]) < .26: put(ix, 'head', 1)
             elif hi[1] <= lg[1] + .16 and not mid and not (hand < .22 and lo[1] > lg[1] * .8): w, _ = chain(X, G[s]); w[:, 1] += w[:, 2]; put(ix, f'leg.{s}', w[:, 0]); put(ix, f'shin.{s}', w[:, 1])
             elif lo[1] < lg[1] * .95 and hi[1] > hy + .05 and not (ad < .16 and name == 'necromante'): # saia: balança e acompanha as pernas
-                u = ss(hy - .02, hy * .25, X[:, 1]); up = ss(hy + .02, hy + .2, X[:, 1]); q = ss(-.12, .12, X[:, 0]); put(ix, 'chest', up); put(ix, 'hips', (1 - u) * (1 - up)); put(ix, 'skirt', u * .5 * (1 - up)); put(ix, 'leg.l', u * .5 * q * (1 - up)); put(ix, 'leg.r', u * .5 * (1 - q) * (1 - up))
+                u = ss(hy - .02, hy * .25, X[:, 1]); up = ss(hy + .02, hy + .2, X[:, 1]); q = ss(-.12, .12, X[:, 0]); put(ix, 'chest', up); put(ix, 'hips', (1 - u) * (1 - up)); put(ix, 'skirt', u * .5 * (1 - up)); put(ix, 'leg.l', u * .5 * q * (1 - up)); put(ix, 'leg.r', u * .5 * (1 - q) * (1 - up)); cloth[ix] = True
             elif not mid and (ad < .17 or hand < .2) and abs(c[0]) > sh[0] * .7:
                 w, _ = chain(X, A[s]); 
                 if lo[1] > el[1] + .08: put(ix, f'arm.{s}', .6); put(ix, 'chest', .4) # ombreira
@@ -157,6 +215,7 @@ def rig(name, cfg, src):
     # escala e chão
     k = cfg[1] / (P[:, 1].max() - P[:, 1].min()); y0 = P[:, 1].min(); off = np.array((0, y0 - LIFT.get(name, 0) / k, 0)); P = (P - off) * k
     for b in J: J[b] = (J[b] - off) * k if b != 'root' else J[b]
+    refine(name, P, W, J, par, ids, cloth, sleeves)
     names = list(J); wm = np.stack([W.get(b, np.zeros(len(P))) for b in names], 1); wm /= wm.sum(1, keepdims=True); ji = np.argsort(-wm, 1)[:, :4]; jw = np.take_along_axis(wm, ji, 1); jw /= jw.sum(1, keepdims=True)
     write(os.path.join(OUT, name + '.glb'), P, N, UV, C, ji, jw, I, names, J, par); skin(name, im); print(name, 'tris', len(I) // 3, 'ossos', len(names), 'escala %.2f' % k)
 

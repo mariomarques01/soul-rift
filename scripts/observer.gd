@@ -57,7 +57,7 @@ func think(dt: float) -> void:
 		"idle", "stalk":
 			face(d, dt); heat = move_toward(heat, 0, dt * 3); fade = lerpf(fade, .72 if watched else 1.0, dt * 4)
 			var sp := (1.3 if watched else 6.2) * speed_k
-			if dist > 2.0: position += dir * sp * dt
+			glide(dir * sp if dist > 2.0 else Vector3.ZERO, dt, 4.0)
 			if dist < 3.4 and cool <= 0: go("wind"); Sfx.at("charge", global_position, .7, 1.3)
 			elif watched and st > 4.5: go("vanish"); Sfx.at("teleport", global_position, .8)
 		"vanish":

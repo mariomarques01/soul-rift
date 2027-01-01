@@ -57,6 +57,12 @@ func to_player() -> Vector3:
 	var d := player.global_position - global_position; d.y = 0; return d
 func dmg(v: float) -> float: return v * Game.threat_dmg()
 func go(s: String) -> void: state = s; st = 0.0
+## Anda com inércia: acelera, freia e troca de lado sem tranco.
+var _gv := Vector3.ZERO
+var _gf := 0
+func glide(v: Vector3, dt: float, k := 5.0) -> void:
+	var f := Engine.get_physics_frames(); if f - _gf > 2: _gv = Vector3.ZERO
+	_gf = f; _gv = _gv.lerp(v, 1 - exp(-dt * k)); position += _gv * dt
 
 func hit(amount: float, dir: Vector3, crit := false, knock := 0.0) -> void:
 	if not alive or spawn_t > 0.3: return
@@ -155,6 +161,7 @@ func _physics_process(dt: float) -> void:
 	capturing = false
 	if mat:
 		mat.set_shader_parameter("flash", flash * 0.7); mat.set_shader_parameter("weak", 1.0 if weak else 0.0)
+	var bd = get("body"); if bd is SpectreModel and bd.gait: bd.gait.air = move_toward(bd.gait.air, 1.0 if rite != "" or hover > .05 or state == "leap" else 0.0, dt * 5); bd.gait.kick = 1.0 if rite != "" else .3; bd.gait.sink = move_toward(bd.gait.sink, .26 if weak and rite == "" else 0.0, dt * .7)
 	if rite != "": _writhe(); return
 	if spawn_t > 0:
 		spawn_t -= dt
