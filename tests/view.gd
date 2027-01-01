@@ -13,7 +13,7 @@ func _ready() -> void:
 		var f: Foe = Observer.new() if a[0] == "observer" else Bride.new(); add_child(f); f.position.x = -1.25 + 2.5 * i; f.rotation.y = v[0]; f.spawn_t = 0; f.demo(a[2 + i] if a.size() > 2 + i else "idle"); i += 1
 	var c := Camera3D.new(); c.fov = 42; add_child(c); c.position = Vector3(0, 1.65, 4.6); c.look_at(Vector3(0, 1.4, 0)); c.current = true
 	if a.size() > 4: for f in get_children(): if f is Foe: f.mat.set_shader_parameter("near_fade", 0.0)
-	if a.size() > 4: c.position = Vector3(-1.05, 2.2, 1.6); c.look_at(Vector3(-1.25, 2.02, 0)); c.fov = 30
+	if a.size() > 4: c.position = Vector3(-1.05, 2.2, 1.6); c.look_at(Vector3(-1.25, 2.05, 0)); c.fov = 30
 	if hs and a.size() < 5: c.position = Vector3(0, 1.35, 3.3); c.look_at(Vector3(0, .95, 0))
 	elif hs: c.fov = 24; c.position = Vector3(-.5 + (.55 if a[4] == "2" else 0.0), 1.76, 1.0); c.look_at(Vector3(-.7, 1.72 if a[4] != "3" else 1.35, 0)); c.fov = 24.0 if a[4] != "3" else 46.0
 	for q in 70:

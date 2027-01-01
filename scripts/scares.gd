@@ -54,8 +54,8 @@ func ghost(kind: String, pos: Vector3, pose: String, look := true) -> SpectreMod
 	if kind == "observer":
 		s = SpectreModel.make("observer", { rim_col = Observer.PURPLE, rim = 1.15, gain = .62, fade_h = .85 }); s.attach("head", Mats.sphere(.186, Mats.shader("eye"), Vector3(0, .285, .045), null))
 	else:
-		s = SpectreModel.make("bride", { rim_col = Bride.PALE, rim = .5, fade_h = .45, lace = 1.0, rough = .88 }); s.scale = Vector3.ONE * 1.13
-		for x in [-1, 1]: s.attach("head", Mats.sphere(.0168, Mats.glow(Color(.85, .93, 1), 2.0), Vector3(.0367 * x, .1299, .1132), null))
+		s = SpectreModel.make("bride", { rim_col = Bride.PALE, rim = .5, fade_h = .06, lace = 1.0, rough = .88, wind = .6, stain = 1.0 }); s.scale = Vector3.ONE * 1.04
+		for x in [-1, 1]: s.attach("head", Mats.sphere(.0168, Mats.glow(Color(.85, .90, .95), 1.15), Vector3(.0367 * x, .1299, .1132), null))
 	m.add_child(s); s.global_position = pos; s.set_pose(P[pose], 400)
 	if look: var d := m.player.cam.global_position - pos; s.rotation.y = atan2(d.x, d.z)
 	return s
@@ -82,7 +82,7 @@ const FACE := {
 }
 ## Ataque à câmera: surge colado, grita, some. Sem dano.
 func _slam_face(k: String, silent := false) -> void:
-	var c := m.player.cam; var f := -c.global_basis.z; f.y = 0; f = f.normalized(); var s := ghost(k, c.global_position + f * 1.75, "idle"); s.set_pose(FACE[k], 500); s.global_position.y = c.global_position.y - (2.40 if k == "observer" else 2.15); s.mat.set_shader_parameter("near_fade", 0.0); m.player.model.visible = false; m.player.hide_body = .55
+	var c := m.player.cam; var f := -c.global_basis.z; f.y = 0; f = f.normalized(); var s := ghost(k, c.global_position + f * 1.75, "idle"); s.set_pose(FACE[k], 500); s.global_position.y = c.global_position.y - (2.40 if k == "observer" else 2.20); s.mat.set_shader_parameter("near_fade", 0.0); m.player.model.visible = false; m.player.hide_body = .55
 	s.mat.set_shader_parameter("heat", .7 if k == "observer" else .0); Fx.flash(c.global_position + f * .9, Color(.8, .88, 1), 2.2, 3, .6)
 	if not silent: Sfx.play("sting", 1.0, 1, 0); Sfx.play("scream", 1.0, .85); Fx.kick(1.0); m.hud.glitch = .35; _buzz(220)
 	var w := s.create_tween(); w.tween_property(s, "global_position", s.global_position - f * .95, .14).set_ease(Tween.EASE_IN); await _wait(.5); vanish(s, .2); await _wait(.25)

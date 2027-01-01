@@ -18,7 +18,7 @@ static func make(n: String, params: Dictionary) -> SpectreModel:
 	var s := SpectreModel.new(); if not _res.has(n): _res[n] = load("res://assets/spectres/%s.glb" % n)
 	var m: Node3D = _res[n].instantiate(); s.add_child(m); s.skel = m.find_children("*", "Skeleton3D", true, false)[0]; s.mat = Mats.shader("spectre", params)
 	var tx := "res://assets/spectres/%s_skin" % n
-	if ResourceLoader.exists(tx + ".png"): s.mat.set_shader_parameter("use_tex", 1.0); s.mat.set_shader_parameter("skin_tex", load(tx + ".png")); s.mat.set_shader_parameter("skin_n", load(tx + "_n.png")); s.mat.set_shader_parameter("fabric_n", load("res://assets/spectres/fabric_n.png"))
+	if ResourceLoader.exists(tx + ".png"): s.mat.set_shader_parameter("use_tex", 1.0); s.mat.set_shader_parameter("skin_tex", load(tx + ".png")); s.mat.set_shader_parameter("skin_n", load(tx + "_n.png")); s.mat.set_shader_parameter("fabric_n", load("res://assets/spectres/fabric_n.png")); s.mat.set_shader_parameter("lace_tex", load("res://assets/spectres/lace.png"))
 	for i: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false): i.material_override = s.mat; i.extra_cull_margin = 1.5
 	for b in s.skel.get_bone_count(): var k := s.skel.get_bone_name(b).replace("_", "."); s.bones[k] = b; s.cur[k] = Vector3.ZERO; s.vel[k] = Vector3.ZERO
 	return s

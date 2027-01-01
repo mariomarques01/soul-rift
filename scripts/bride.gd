@@ -12,18 +12,18 @@ var yaw := 0.0
 var shots := 0
 const PALE := Color("b9d4ff")
 const P := {
-	idle = { chest = Vector3(4, 0, 0), head = Vector3(8, 0, 9), jaw = Vector3(-14, 0, 0), "arm.l" = Vector3(6, 0, -14), "fore.l" = Vector3(-10, 0, 0) },
+	idle = { chest = Vector3(4, 0, 0), head = Vector3(8, 0, 9), jaw = Vector3(-14, 0, 0), "arm.l" = Vector3(10, 0, 6), "fore.l" = Vector3(28, 0, 4), "hand.l" = Vector3(18, 0, 0) },
 	stalk = { chest = Vector3(6, 0, 0), head = Vector3(6, 0, -12), jaw = Vector3(-14, 0, 0), "arm.l" = Vector3(-30, 0, -16), "fore.l" = Vector3(-20, 0, 0), skirt = Vector3(-6, 0, 0) },
-	scream = { chest = Vector3(-20, 0, 0), head = Vector3(-26, 0, 0), jaw = Vector3(20, 0, 0), "arm.l" = Vector3(8, 0, 30), "fore.l" = Vector3(6, 0, 12), "hand.l" = Vector3(-24, 0, 0), veil = Vector3(20, 0, 0) },
+	scream = { chest = Vector3(-20, 0, 0), head = Vector3(-26, 0, 0), jaw = Vector3(20, 0, 0), "arm.l" = Vector3(8, 0, 30), "fore.l" = Vector3(24, 0, 10), "hand.l" = Vector3(-24, 0, 0), veil = Vector3(20, 0, 0) },
 	cast = { chest = Vector3(8, 0, 0), head = Vector3(4, 0, 0), jaw = Vector3(2, 0, 0), "arm.l" = Vector3(-72, 0, -12), "fore.l" = Vector3(-8, 0, 0), "hand.l" = Vector3(-30, 0, 0) },
 	recover = { chest = Vector3(26, 0, 0), head = Vector3(20, 0, 14), jaw = Vector3(-4, 0, 0), "arm.l" = Vector3(0, 0, -30), "fore.l" = Vector3(-14, 0, 0) },
 	weak = { chest = Vector3(38, 0, 0), head = Vector3(24, 10, 0), jaw = Vector3(6, 0, 0), "arm.l" = Vector3(-86, 0, -26), "fore.l" = Vector3(-62, 0, -12), "arm.r" = Vector3(-20, 0, 24) },
 }
 func _init() -> void:
 	id = "bride"; hp_max = Game.ENTITIES.bride.hp; tint = PALE; radius = .6; height = 2.4
-	body = SpectreModel.make("bride", { rim_col = PALE, rim = .5, gain = 1.0, fade_h = .45, lace = 1.0, rough = .88 }); body.scale = Vector3.ONE * 1.13; add_child(body); mat = body.mat
+	body = SpectreModel.make("bride", { rim_col = PALE, rim = .5, gain = 1.0, fade_h = .06, lace = 1.0, rough = .88, wind = .6, stain = 1.0 }); body.scale = Vector3.ONE * 1.04; add_child(body); mat = body.mat
 	for s in [-1, 1]: # olhos brancos acesos no fundo das órbitas
-		var e := Mats.sphere(.0168, Mats.glow(Color(.85, .93, 1), 2.0), Vector3(.0367 * s, .1299, .1132), null); e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; body.attach("head", e); eyes.append(e)
+		var e := Mats.sphere(.0168, Mats.glow(Color(.85, .90, .95), 1.15), Vector3(.0367 * s, .1299, .1132), null); e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; body.attach("head", e); eyes.append(e)
 	heart = Mats.omni(Color(1, .2, .35), .10, .5, Vector3(0, .26, .30), self); remove_child(heart); body.attach("chest", heart); var g := Mats.sphere(.016, Mats.glow(Color(1, .16, .3), 2.2), Vector3(0, .30, .105), null); body.attach("chest", g); heart.set_meta("gem", g); body.set_pose(P.idle)
 
 func demo(s: String) -> void: body.set_pose(P.get(s, P.idle))
