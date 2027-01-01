@@ -50,6 +50,7 @@ jobs:
           mkdir -p build/web
           ~/godot/godot --headless --path . --export-release Web build/web/index.html
           test -s build/web/index.pck && test -s build/web/index.wasm
+          python3 tools/web_post.py build/web
           touch build/web/.nojekyll
       - name: Publicar na branch gh-pages
         run: |

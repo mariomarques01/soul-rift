@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="theme-color" content="#03030a">
+<meta name="description" content="Terror sobrenatural em 3D: invada a mansão, capture as entidades e use os poderes delas.">
+<title>$GODOT_PROJECT_NAME</title>
+$GODOT_HEAD_INCLUDE
+<style>
+html,body,#canvas{margin:0;padding:0;border:0}
+html,body{height:100%;background:#03030a;color:#e8ecfa;overflow:hidden;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:system-ui,sans-serif}
+#canvas{display:block;outline:none}
+.tela{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;text-align:center;background:radial-gradient(circle at 50% 42%,#1a0f3a,#03030a 68%)}
+.tela[hidden],[hidden]{display:none!important}
+.tela img{width:min(24vh,120px);border-radius:24%}
+h1{margin:0;font:600 clamp(28px,9vh,58px) Georgia,serif;letter-spacing:.12em}
+p{margin:0;max-width:34em;font-size:16px;line-height:1.4;color:#aeb8d8}
+.linha{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+button{min-height:52px;padding:0 30px;border-radius:10px;border:1px solid #6b7bc4;background:#121630;color:#fff;font:600 18px system-ui,sans-serif;touch-action:manipulation}
+button:focus-visible{outline:3px solid #fff}
+#play{background:#6a3df0;border-color:#9a78ff;min-width:190px}
+#play:disabled{background:#1a1740;border-color:#453c86;color:#aeb8d8}
+#barra{width:min(60vw,320px);height:6px;border-radius:3px;background:#1c1f3a;overflow:hidden}
+#barra i{display:block;height:100%;width:0;background:#9a78ff}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<noscript><div class="tela"><p>Ative o JavaScript do navegador para jogar.</p></div></noscript>
+<div id="inicio" class="tela">
+	<img src="index.512x512.png" alt=""><h1>SOUL RIFT</h1>
+	<div id="barra"><i></i></div>
+	<div class="linha"><button id="play" disabled>Carregando...</button><button id="instalar" hidden>Instalar app</button></div>
+	<p id="aviso" role="status"></p>
+</div>
+<div id="queda" class="tela" hidden>
+	<h1>SOUL RIFT</h1><p>O navegador desligou o vídeo do jogo, quase sempre por falta de memória. Seu progresso do bunker está salvo. Ao voltar, o jogo abre no modo leve.</p>
+	<button id="voltar">Voltar ao jogo</button>
+</div>
+<script>
+(function () {
+	// Tudo aqui roda antes do motor.
+	const $ = (id) => document.getElementById(id), mem = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* modo privado */ } } };
+	const toque = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1, iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+	const app = matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+	window.SR_SAFE = mem.get('sr_safe') === '1' ? 1 : 0;
+
+	// 1. Limita a resolução: telas de celular têm 3x mais pontos do que a placa de vídeo aguenta.
+	if (toque) {
+		const real = window.devicePixelRatio || 1, lado = Math.max(screen.width, screen.height, 1), teto = window.SR_SAFE ? 1100 : 1440, r = Math.max(1, Math.min(real, teto / lado));
+		try { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => r }); } catch (e) { /* segue com a resolução cheia */ }
+	}
+
+	// 2. Alguns navegadores numeram os dedos com valores negativos ou enormes: troca por 0, 1, 2...
+	const d = window.Touch && Object.getOwnPropertyDescriptor(Touch.prototype, 'identifier'), vagas = new Map();
+	if (d && d.get) {
+		const limpa = (ev) => { const vivos = new Set(Array.from(ev.touches, (t) => d.get.call(t))); if (ev.type === 'touchstart') { vagas.forEach((_, k) => { if (!vivos.has(k)) vagas.delete(k); }); } };
+		Object.defineProperty(Touch.prototype, 'identifier', { configurable: true, get() { const id = d.get.call(this); if (!vagas.has(id)) { let n = 0; const u = new Set(vagas.values()); while (u.has(n)) n++; vagas.set(id, n); } return vagas.get(id); } });
+		window.addEventListener('touchstart', limpa, { capture: true, passive: true });
+		for (const e of ['touchend', 'touchcancel']) window.addEventListener(e, (ev) => { const ids = Array.from(ev.changedTouches, (t) => d.get.call(t)); setTimeout(() => ids.forEach((i) => vagas.delete(i)), 0); }, { capture: true, passive: true });
+	}
+
+	// 3. Queda do vídeo: em vez da tela preta, avisa e volta no modo leve.
+	window.addEventListener('webglcontextlost', (ev) => { ev.stopImmediatePropagation(); ev.preventDefault(); mem.set('sr_safe', '1'); $('inicio').hidden = true; $('queda').hidden = false; }, true);
+	$('voltar').onclick = () => location.reload();
+
+	// 4. App instalável e atualização automática.
+	let comecou = false, convite = null;
+	if ('serviceWorker' in navigator) {
+		const tinha = !!navigator.serviceWorker.controller;
+		navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha && !comecou) { location.reload(); } });
+		navigator.serviceWorker.register('index.service.worker.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
+	}
+	window.addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); convite = ev; if (!app) $('instalar').hidden = false; });
+	window.addEventListener('appinstalled', () => { $('instalar').hidden = true; $('aviso').textContent = 'Instalado. Abra o Soul Rift pela tela inicial.'; });
+	if (iOS && !app) $('instalar').hidden = false;
+	$('instalar').onclick = () => {
+		if (convite) { convite.prompt(); convite.userChoice.finally(() => { convite = null; $('instalar').hidden = true; }); } else { $('aviso').textContent = 'No iPhone: toque em Compartilhar e depois em "Adicionar à Tela de Início".'; }
+	};
+
+	// 5. Carrega já; o toque em Jogar libera o som e a tela cheia.
+	const cfg = $GODOT_CONFIG; cfg.serviceWorker = '';
+	const falha = (m) => { $('barra').hidden = true; $('play').hidden = true; $('inicio').hidden = false; $('aviso').textContent = m; };
+	window.SR_START = () => {
+		const total = Object.values(cfg.fileSizes).reduce((a, b) => a + b, 0);
+		cfg.onProgress = (a) => { const i = document.querySelector('#barra i'); i.style.width = Math.min(100, 100 * a / total) + '%'; };
+		const E = new Engine(cfg), falta = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+		if (falta.length) { falha('Este navegador não consegue abrir o jogo. Atualize-o ou use o Chrome ou o Safari. (' + falta.join(', ') + ')'); return; }
+		const pck = cfg.mainPack || cfg.executable + '.pck';
+		Promise.all([E.init(cfg.executable), E.preloadFile(pck, pck)]).then(() => {
+			$('barra').hidden = true; const b = $('play'); b.disabled = false; b.textContent = 'Jogar';
+			b.onclick = async () => {
+				comecou = true; b.disabled = true; b.textContent = 'Abrindo...';
+				if (toque && !app) { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) { /* iPhone não permite: segue normal */ } }
+				E.start({ args: ['--main-pack', pck] }).then(() => { $('inicio').hidden = true; $('canvas').focus(); }, (e) => { console.error(e); falha('O jogo não abriu. Feche as outras abas e tente de novo.'); });
+			};
+		}, (e) => { console.error(e); falha('O download falhou. Confira a internet e recarregue a página.'); });
+	};
+}());
+</script>
+<script src="$GODOT_URL"></script>
+<script>window.SR_START();</script>
+</body>
+</html>

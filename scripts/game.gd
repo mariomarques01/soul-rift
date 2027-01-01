@@ -43,6 +43,7 @@ var wins := 0
 var seen_help := false
 var opt := { sens = 1.0, assist = 1.0, autofire = true, invert = false, fps60 = true, quality = 1, music = 0.7, sfx = 0.9, scale = 1.0, shake = true, scares = 2 }
 var persist := true
+var safe := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -91,9 +92,11 @@ func _like(cur, val):
 	return val if typeof(val) == typeof(cur) else cur
 
 func apply_options() -> void:
-	Engine.max_fps = 60 if opt.fps60 else 30
+	safe = OS.has_feature("web") and int(JavaScriptBridge.eval("window.SR_SAFE|0", true)) == 1 # o vídeo já caiu uma vez neste aparelho
+	if safe: opt.quality = 0
+	Engine.max_fps = 60 if opt.fps60 and not safe else 30
 	var vp := get_viewport()
-	vp.scaling_3d_scale = [0.7, 0.85, 1.0][clampi(opt.quality, 0, 2)]
+	vp.scaling_3d_scale = ([0.8, 0.9, 1.0] if DisplayServer.is_touchscreen_available() else [0.7, 0.85, 1.0])[clampi(opt.quality, 0, 2)]; vp.mesh_lod_threshold = 3.0 if opt.quality == 0 else 1.0
 	vp.msaa_3d = Viewport.MSAA_DISABLED if opt.quality == 0 else Viewport.MSAA_2X
 
 # ---- economia

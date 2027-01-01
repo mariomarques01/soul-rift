@@ -10,10 +10,11 @@ var mission: Mission
 var touch := false
 var fb: Font = load("res://assets/fonts/Rajdhani-Bold.ttf")
 var ft: Font = load("res://assets/fonts/Cinzel.ttf")
-var stick_id := -1
+const NONE := -0x7fffffff # nenhum dedo: há navegadores que numeram toques com negativos
+var stick_id := NONE
 var stick_o := Vector2.ZERO
 var stick_p := Vector2.ZERO
-var look_id := -1
+var look_id := NONE
 var btn_ids := {}          # índice do toque -> botão
 var down := {}
 var toasts: Array = []
@@ -55,7 +56,7 @@ func _notification(w: int) -> void:
 
 func open_pause() -> void:
 	if bot or mission.over or not is_inside_tree() or get_tree().paused: return
-	btn_ids.clear(); down.clear(); stick_id = -1; look_id = -1; pause.open(); get_tree().paused = true; _mouse(false)
+	btn_ids.clear(); down.clear(); stick_id = NONE; look_id = NONE; pause.open(); get_tree().paused = true; _mouse(false)
 func close_pause() -> void: pause.visible = false; get_tree().paused = false; _mouse(true)
 
 func pos_of(b: String) -> Vector2: return size + B[b][0] * Game.opt.scale
@@ -79,11 +80,11 @@ func _input(e: InputEvent) -> void:
 			for b in B:
 				if shown(b) and p.distance_to(pos_of(b)) < rad(b) * 1.18: btn_ids[e.index] = b; down[b] = true; return
 			if p.x < size.x * .45:
-				if stick_id < 0: stick_id = e.index; stick_o = p; stick_p = p
-			elif look_id < 0: look_id = e.index
+				stick_id = e.index; stick_o = p; stick_p = p # o toque novo sempre assume: se um "soltar" se perder, o analógico não trava
+			else: look_id = e.index
 		else:
-			if e.index == stick_id: stick_id = -1
-			if e.index == look_id: look_id = -1
+			if e.index == stick_id: stick_id = NONE
+			if e.index == look_id: look_id = NONE
 			if btn_ids.has(e.index): down.erase(btn_ids[e.index]); btn_ids.erase(e.index)
 	elif e is InputEventScreenDrag:
 		if e.index == stick_id:
@@ -100,7 +101,7 @@ func _look(d: Vector2) -> void:
 
 func _read() -> void:
 	var c: Dictionary = player.cmd; var mv := Vector2.ZERO
-	if stick_id >= 0: var d := (stick_p - stick_o) / 75.0; mv = d.limit_length(1) if d.length() > .14 else Vector2.ZERO
+	if stick_id != NONE: var d := (stick_p - stick_o) / 75.0; mv = d.limit_length(1) if d.length() > .14 else Vector2.ZERO
 	var k := func(x): return Input.is_physical_key_pressed(x)
 	mv += Vector2(int(k.call(KEY_D)) - int(k.call(KEY_A)), int(k.call(KEY_S)) - int(k.call(KEY_W))); c.move = mv.limit_length(1)
 	c.fire = down.has("fire") or (captured_mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)); c.melee = down.has("melee") or k.call(KEY_F) or (captured_mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
@@ -211,7 +212,7 @@ func _ring(p: Vector2, r: float, v: float, c: Color) -> void: draw_arc(p, r, 0, 
 
 func _buttons() -> void:
 	if touch:
-		var o := stick_o if stick_id >= 0 else Vector2(165, size.y - 160); var k := stick_p if stick_id >= 0 else o; var al := 1.0 if stick_id >= 0 else .45
+		var o := stick_o if stick_id != NONE else Vector2(165, size.y - 160); var k := stick_p if stick_id != NONE else o; var al := 1.0 if stick_id != NONE else .45
 		draw_circle(o, 78, Color(.05, .07, .14, .32 * al)); draw_arc(o, 78, 0, TAU, 40, Color(.75, .84, 1, .5 * al), 2, true); draw_circle(o + (k - o).limit_length(60), 32, Color(.75, .84, 1, .5 * al))
 	var p := player
 	for b in B:
