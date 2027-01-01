@@ -15,7 +15,7 @@ var hitstop := 0.0
 ## Chamado por cada fase: recria o pool dentro dela, para morrer junto.
 func attach(parent: Node3D) -> void:
 	root = Node3D.new(); root.name = "Fx"; parent.add_child(root)
-	sparks.clear(); rings.clear(); lights.clear(); labels.clear(); beams.clear(); tw.clear(); shake = 0; hitstop = 0; Engine.time_scale = 1.0
+	sparks.clear(); puffs.clear(); pi = 0; rings.clear(); lights.clear(); labels.clear(); beams.clear(); tw.clear(); shake = 0; hitstop = 0; Engine.time_scale = 1.0
 	var pm := QuadMesh.new(); pm.size = Vector2(0.16, 0.16)
 	var mt := Mats.shader("ring", { mode = 3, color = Color.WHITE, power = 2.0 })
 	for i in 20:
@@ -54,8 +54,24 @@ func _next(k: String, a: Array):
 
 func spark(pos: Vector3, c: Color, size := 1.0, up := 0.0) -> void:
 	if not ok(): return
-	var p: CPUParticles3D = _next("s", sparks); p.global_position = pos; p.color = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2); p.initial_velocity_min = 1.5 * size; p.initial_velocity_max = 7.0 * size; p.gravity = Vector3(0, -3.0 + up * 8.0, 0)
+	var p: CPUParticles3D = _next("s", sparks); p.global_position = pos; p.color = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2); p.scale_amount_min = .6 * clampf(size, .3, 1); p.scale_amount_max = 1.5 * clampf(size, .3, 1); p.initial_velocity_min = 1.5 * size; p.initial_velocity_max = 7.0 * size; p.gravity = Vector3(0, -3.0 + up * 8.0, 0)
 	p.reset_physics_interpolation(); p.restart(); p.emitting = true
+
+## Clarão do disparo: estrela irregular que dura um piscar.
+var mzl: Sprite3D
+static var _star_tx: ImageTexture
+func muzzle(pos: Vector3, c: Color, size: float) -> void:
+	if not ok(): return
+	if _star_tx == null:
+		var im := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+		for y in 96:
+			for x in 96:
+				var v := Vector2(x - 47.5, y - 47.5) / 47.5; var l := v.length(); var a := v.angle(); var arm := .22 + .62 * pow(absf(cos(a * 2.5 + .4)), 7.0) + .30 * pow(absf(sin(a * 3.5)), 9.0)
+				var k := pow(clampf(1 - l / arm, 0, 1), 1.3); im.set_pixel(x, y, Color(1, lerpf(.62, 1, k), lerpf(.25, 1, k * k), minf(1, k * 1.8)))
+		_star_tx = ImageTexture.create_from_image(im)
+	if not is_instance_valid(mzl): mzl = Sprite3D.new(); mzl.texture = _star_tx; mzl.shaded = false; mzl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(mzl)
+	var cm := get_viewport().get_camera_3d(); if cm: mzl.global_basis = cm.global_basis.rotated(cm.global_basis.z, randf() * TAU)
+	mzl.global_position = pos; mzl.pixel_size = size / 48.0 * randf_range(.85, 1.2); mzl.modulate = Color(c.lightened(.35), 1); mzl.visible = true; mzl.reset_physics_interpolation(); var t := _tween(mzl); t.tween_interval(.04); t.tween_property(mzl, "modulate:a", 0.0, .05); t.tween_callback(mzl.hide)
 
 func ring(pos: Vector3, c: Color, radius: float, dur := 0.5, power := 1.0) -> void:
 	if not ok(): return
@@ -104,11 +120,34 @@ func ash(pos: Vector3, h: float, _y: float, floor_y: float) -> void:
 		var g := Gradient.new(); g.set_color(0, Color(1.0, .55, .2, 1) if e == 0 else Color(2.4, 1.3, .4, 1)); g.add_point(.12, Color(.46, .45, .45, .95) if e == 0 else Color(2.0, .7, .15, 1)); g.set_color(g.get_point_count() - 1, Color(.30, .29, .29, 0) if e == 0 else Color(.6, .08, .02, 0)); q.color_ramp = g; q.material_override = ash_mat(e)
 		root.add_child(q); q.global_position = pos + Vector3.UP * h * .5; q.emitting = true; q.create_tween().tween_callback(q.queue_free).set_delay(6)
 	var m := Mats.sphere(1, Mats.solid(Color(.20, .19, .185), 1.0), Vector3.ZERO, root); m.global_position = Vector3(pos.x, floor_y, pos.z); m.scale = Vector3(.1, .01, .1); m.reset_physics_interpolation(); var t := m.create_tween(); t.tween_property(m, "scale", Vector3(.46, .085, .40), 1.8).set_delay(.5); t.tween_interval(9); t.tween_property(m, "scale:y", .001, 1.5); t.tween_callback(m.queue_free)
+## Lufada de cinzas e brasas arrancada por um tiro: sai na direção do impacto e cai devagar.
+func cinders(pos: Vector3, d: Vector3, k: float, r := .5) -> void:
+	if not ok(): return
+	if puffs.is_empty():
+		for i in 18:
+			var e := i % 3; var q := CPUParticles3D.new(); var qm := QuadMesh.new(); qm.size = [Vector2(.085, .060), Vector2(.03, .03), Vector2(.55, .55)][e]; q.mesh = qm; q.one_shot = true; q.emitting = false; q.explosiveness = .92; q.amount = ([30, 8, 6] if Game.opt.quality == 0 else [64, 16, 11])[e]; q.lifetime = [1.7, .7, 1.0][e]; q.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+			q.spread = 48; q.gravity = Vector3(0, -1.1 if e == 0 else .6, 0); q.damping_min = 2.2; q.damping_max = 4.0; q.angle_max = 360; q.angular_velocity_min = -260; q.angular_velocity_max = 260; q.scale_amount_min = .35 if e == 0 else .5; q.scale_amount_max = 1.25; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var g := Gradient.new(); g.set_color(0, Color(.75, .38, .18, 1) if e == 0 else Color(2.4, 1.3, .4, 1)); g.add_point(.10, Color(.66, .64, .63, 1) if e == 0 else Color(2.0, .7, .15, 1)); g.set_color(2, Color(.32, .31, .31, 0) if e == 0 else Color(.6, .08, .02, 0)); if e == 2: g.set_color(0, Color(.50, .48, .47, .75)); g.set_color(1, Color(.40, .39, .39, .60)); g.set_color(2, Color(.25, .25, .26, 0))
+			q.color_ramp = g; q.material_override = ash_mat(e); root.add_child(q); puffs.append(q)
+	for e in 3:
+		var q: CPUParticles3D = puffs[pi + e]; q.global_position = pos; q.emission_sphere_radius = r * .5; q.direction = (d * .75 + Vector3.UP * .45).normalized() if d != Vector3.ZERO else Vector3.UP; q.initial_velocity_min = .8 * k * (.4 if e == 2 else 1.0); q.initial_velocity_max = 4.2 * k * (.4 if e == 2 else 1.0); q.reset_physics_interpolation(); q.restart(); q.emitting = true
+	pi = (pi + 3) % puffs.size()
+var puffs: Array[CPUParticles3D] = []
+var pi := 0
+## Floco de cinza: pedaço irregular de papel queimado, claro na borda.
+static var _fk: ImageTexture
+func _flake() -> ImageTexture:
+	if _fk == null:
+		var nz := FastNoiseLite.new(); nz.seed = 7; nz.frequency = .09; var im := Image.create(32, 32, true, Image.FORMAT_RGBA8)
+		for y in 32:
+			for x in 32: var l := Vector2(x - 15.5, y - 15.5).length() / 15.5; var k := .88 + nz.get_noise_2d(x, y) * .75 - l; im.set_pixel(x, y, Color(Color.WHITE * (1.0 - .45 * smoothstep(.05, .35, k)), smoothstep(0, .10, k)))
+		im.generate_mipmaps(); _fk = ImageTexture.create_from_image(im)
+	return _fk
 var _am := []
 func ash_mat(e: int) -> StandardMaterial3D:
 	if _am.is_empty():
-		for i in 2:
-			var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if i else BaseMaterial3D.BLEND_MODE_MIX; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.billboard_keep_scale = true; m.vertex_color_use_as_albedo = true; if i: m.albedo_texture = _dot()
+		for i in 3:
+			var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if i == 1 else BaseMaterial3D.BLEND_MODE_MIX; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.billboard_keep_scale = true; m.vertex_color_use_as_albedo = true; m.albedo_texture = _dot() if i else _flake()
 			_am.append(m)
 	return _am[e]
 

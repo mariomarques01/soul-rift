@@ -42,7 +42,7 @@ func _foes() -> void:
 		if p.grip: p.was = { free = i % 2 == 1 }; p.cmd.free = i % 2 == 0; p._gripped(1 / 60.0)
 	ok(p.grip.is_empty() and g.state == "recover", "tocar rápido solta"); p.cmd.free = false; p.was = {}
 	p.iframe = .3; g.state = "hold"; ok(not p.seize(g, "lift"), "esquiva escapa"); p.iframe = 0; p.rites.dome_t = 3; p.rites.dome = MeshInstance3D.new(); add_child(p.rites.dome); p.rites.dome.global_position = p.global_position; ok(not p.seize(g, "lift") and not p.shove(Vector3.FORWARD, 9, 5), "redoma protege"); p.rites.dome_t = 0
-	var hp := g.hp; g.purify(g.hp_max * .5); ok(g.alive and g.hp < hp, "purificar fere"); g.purify(g.hp_max); ok(not g.alive and g.pure, "purificar liberta"); p.rites.charge = 95; p.rites.add(9); ok(p.rites.charge == 100, "carga do tiro especial"); p.mission = null; p.hp = p.hp_max
+	var hp := g.hp; g.hit(1, Vector3.FORWARD, false, .85); ok(g.push.length() > .5, "tiro empurra o fantasma"); hp = g.hp; g.purify(g.hp_max * .5); ok(g.alive and g.hp < hp, "purificar fere"); g.purify(g.hp_max); ok(not g.alive and g.pure, "purificar liberta"); p.mission = null; p.hp = p.hp_max
 	p.corruption = 95; p.add_corruption(10); ok(p.demon > 0, "100% transforma"); p.demon = .001; p._timers(.1); ok(p.crash > 0 and p.corruption < 30, "depois fica vulnerável"); p.iframe = 0; var v := p.hp; p.hurt(10, Vector3.ZERO); ok(is_equal_approx(v - p.hp, 15), "vulnerável leva 1,5x"); p.iframe = .3; v = p.hp; p.hurt(10, Vector3.ZERO); ok(p.hp == v, "esquiva protege")
 
 func _ev(h: Hud, id: int, p: Vector2, on: bool) -> void: var e := InputEventScreenTouch.new(); e.index = id; e.position = p; e.pressed = on; h._input(e)

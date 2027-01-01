@@ -12,7 +12,7 @@ var bp := Vector2.ZERO
 var ph := 0.0
 var acts := {}             # ação -> [tempo, duração]
 var breath := 0.0
-const LEN := { shoot = .22, reload = 1.0, cast = .9, hit = .4, dodge = .55, death = 1.1, purify = 1.7, photo = 1.9, dome = 1.1, special = .95, thrown = .9 }
+const LEN := { shoot = .22, reload = 1.0, cast = .9, hit = .4, dodge = .55, death = 1.1, purify = 1.7, photo = 1.9, dome = 1.1, thrown = .9 }
 var grip := ""            # preso no ar: "lift" ou "choke"
 var grip_k := 0.0
 
@@ -107,9 +107,6 @@ func drive(v: Vector2, aiming: bool, dt: float) -> void:
 	u = _u("photo"); if u >= 0: _mix(p, PHOTO_FP if fp else { chest = Vector3(-4, 10, 0), head = Vector3(4, -6, 0), "arm.l" = Vector3(-76, -22, 0), "fore.l" = Vector3(-52, -20, 0), "hand.l" = Vector3(-10, 0, 0), "arm.r" = Vector3(-30, 0, -40), "fore.r" = Vector3(-60, 0, 0) }, minf(1, _bell(u) * 2.6))
 	u = _u("dome"); if u >= 0: # ergue o punho e crava no chão
 		var c := smoothstep(.22, .42, u); _mix(p, { chest = Vector3(lerpf(-22, 44, c), 0, 0), head = Vector3(lerpf(-26, -18, c), 0, 0), "arm.l" = Vector3(lerpf(-172, -58, c), 0, 8), "fore.l" = Vector3(lerpf(-16, -4, c), 0, 0), "arm.r" = Vector3(lerpf(-20, 24, c), 0, -34), "leg.l" = Vector3(-76 * c, 0, 0), "shin.l" = Vector3(82 * c, 0, 0), "leg.r" = Vector3(6 * c, 0, 0), "shin.r" = Vector3(88 * c, 0, 0) }, minf(1, _bell(u) * 2.4)); y -= .40 * c * minf(1, _bell(u) * 2.4)
-	u = _u("special"); if u >= 0: # mira firme, coice forte que joga os braços para cima
-		var k := smoothstep(.37, .44, u) * (1 - smoothstep(.44, .9, u)); var w := minf(1, _bell(u) * 2.8); _mix(p, AIM_FP if fp else AIM, w); _mix(p, { "leg.l" = Vector3(-30, 0, 4), "shin.l" = Vector3(26, 0, 0), "leg.r" = Vector3(24, 0, -4), coat = Vector3(34 * k, 0, 0) }, w); if fp: k *= .28
-		p["arm.r"] += Vector3(-34, 0, 0) * k; p["arm.l"] += Vector3(-26, 0, 0) * k; p["chest"] += Vector3(-20, 0, 0) * k
 	u = _u("thrown"); if u >= 0: var k := minf(1, _bell(u) * 2.2); _mix(p, { chest = Vector3(-34, 0, 0), head = Vector3(26, 0, 0), "arm.l" = Vector3(-88, 0, 26), "arm.r" = Vector3(-80, 0, -30), "fore.l" = Vector3(-14, 0, 0), "leg.l" = Vector3(-52, 0, 8), "leg.r" = Vector3(-34, 0, -8), "shin.l" = Vector3(30, 0, 0), "shin.r" = Vector3(16, 0, 0), coat = Vector3(-34, 0, 0) }, k); y -= .1 * k
 	grip_k = move_toward(grip_k, 1.0 if grip else 0.0, dt * 5)
 	if grip_k > 0: # pendurado: pernas chutam; no estrangulamento as mãos vão ao pescoço

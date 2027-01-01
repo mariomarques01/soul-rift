@@ -3,9 +3,9 @@ class_name Hud extends Control
 
 const B := { # deslocamento a partir do canto inferior direito, raio
 	fire = [Vector2(-204, -176), 76.0], dodge = [Vector2(-70, -84), 48.0], use = [Vector2(-388, -100), 54.0],
-	special = [Vector2(-376, -256), 50.0], purify = [Vector2(-236, -364), 50.0], power = [Vector2(-82, -312), 42.0], photo = [Vector2(-398, -414), 54.0] }
-const GHOST := ["special", "purify", "photo"] # só aparecem com um fantasma por perto
-const KEYS := { dodge = "ESPAÇO", use = "C", special = "V", purify = "1", power = "E", photo = "3" }
+	purify = [Vector2(-236, -364), 50.0], power = [Vector2(-82, -312), 42.0], photo = [Vector2(-376, -256), 54.0] }
+const GHOST := ["purify", "photo"] # só aparecem com um fantasma por perto
+const KEYS := { dodge = "ESPAÇO", use = "C", purify = "1", power = "E", photo = "3" }
 const HOLD := .36         # segurar PURIFICAR abre o círculo; tocar lança as correntes
 const DOUBLE := .32       # dois toques na esquiva: salto fantasma
 var player: Player
@@ -73,7 +73,7 @@ func rad(b: String) -> float: return B[b][1] * Game.opt.scale
 func shown(b: String) -> bool:
 	match b:
 		"use": return player.weak_target != null or not mission.cur.is_empty()
-		"special", "purify": return haunted > 0
+		"purify": return haunted > 0
 		"power": return _power() != ""
 		"photo": return haunted > 0 and player.rites.needs_photo()
 	return true
@@ -159,7 +159,7 @@ func _read(dt: float) -> void:
 	mv = _stick()
 	var k := func(x): return Input.is_physical_key_pressed(x)
 	mv += Vector2(int(k.call(KEY_D)) - int(k.call(KEY_A)), int(k.call(KEY_S)) - int(k.call(KEY_W))); c.move = mv.limit_length(1)
-	c.fire = down.has("fire") or (captured_mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)); c.dodge = down.has("dodge") or k.call(KEY_SPACE); c.free = down.has("free"); c.reload = k.call(KEY_R); c.use = down.has("use") or k.call(KEY_C); c.special = down.has("special") or k.call(KEY_V)
+	c.fire = down.has("fire") or (captured_mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)); c.dodge = down.has("dodge") or k.call(KEY_SPACE); c.free = down.has("free"); c.reload = k.call(KEY_R); c.use = down.has("use") or k.call(KEY_C)
 	c.blink = blinks or k.call(KEY_Q); blinks = false; var pw := _power() if down.has("power") else ""; c.burst = pw == "burst" or k.call(KEY_E); c.demon = pw == "demon" or k.call(KEY_G)
 	# PURIFICAR: toque lança as correntes, segurar abre o círculo; preso no ar, solta na hora
 	c.purify = k.call(KEY_1); c.dome = k.call(KEY_2); c.photo = k.call(KEY_3) or down.has("photo")
@@ -307,7 +307,6 @@ func _buttons() -> void:
 		match b:
 			"fire": col = p.wdata().color; if down.has(b): r *= .94
 			"dodge": cd = p.dodge_cd / .75
-			"special": col = p.wdata().color.lightened(.25); cd = 1 - p.rites.charge / 100; r *= 1 + (.05 * sin(t * 6) if cd <= 0 else 0.0)
 			"purify": col = Rites.GOLD; cd = p.cds.purify / Game.POWERS.purify.cd; dim = not p.rites.ready_for("purify") and not p.rites.ready_for("dome") or lock != null and p.rites.resists(lock) and Game.known.get(lock.id, false); if p.grip: r *= 1 + .1 * sin(t * 12)
 			"photo": col = Color("dcebff"); cd = p.cds.photo / Game.POWERS.photo.cd; dim = not p.rites.ready_for("photo"); r *= 1 + (.05 * sin(t * 8) if not dim else 0.0)
 			"power": col = Game.COL.evil if p.corruption >= 76 else Color("ff8ad8"); r *= 1 + .06 * sin(t * 7)
@@ -320,7 +319,7 @@ func _buttons() -> void:
 		if b == "purify" and hold_t > .1 and hold_t < 99: draw_arc(c, r + 9, -PI / 2, -PI / 2 + TAU * minf(1, hold_t / HOLD), 44, Color.WHITE, 6, true)
 		if b == "purify" and Game.runs < 4: _txt(c + Vector2(0, r + 20), "segure: círculo", 15, Color(col.lightened(.4), .8), HORIZONTAL_ALIGNMENT_CENTER)
 		if b == "dodge" and Game.runs < 4 and p.cds.blink <= 0 and haunted > 0: _txt(c + Vector2(0, r + 20), "2x: salto", 15, Color(Game.COL.tech.lightened(.4), .9), HORIZONTAL_ALIGNMENT_CENTER)
-		if b in GHOST or b == "power": _txt(c + Vector2(0, -r - 8), { special = p.wdata().special, purify = "PURIFICAR", photo = "FLASH", power = "DEMÔNIO" if p.corruption >= 76 else "GRITO" }[b], 16, Color(col.lightened(.4), .4 if dim or cd > 0 else 1.0), HORIZONTAL_ALIGNMENT_CENTER)
+		if b in GHOST or b == "power": _txt(c + Vector2(0, -r - 8), { purify = "PURIFICAR", photo = "FLASH", power = "DEMÔNIO" if p.corruption >= 76 else "GRITO" }[b], 16, Color(col.lightened(.4), .4 if dim or cd > 0 else 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 		if not touch: _txt(c + Vector2(0, r + 38), KEYS.get(b, ""), 16, Color(.8, .85, 1), HORIZONTAL_ALIGNMENT_CENTER)
 	var am := pos_of("fire") + Vector2(0, rad("fire") + 27) if touch else size - Vector2(170, 46); _txt(am, "%d / %d" % [p.ammo, p.wdata().clip], 24 if touch else 34, Game.COL.evil if p.ammo <= p.wdata().clip * .25 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -342,8 +341,6 @@ func _icon(b: String, c: Vector2, s: float, col: Color) -> void:
 		"demon":
 			var k := Color(.15, 0, .02); draw_circle(c + Vector2(0, -.12) * s, s * .68, col); draw_rect(Rect2(c + Vector2(-.34, .4) * s, Vector2(.68, .42) * s), col); draw_line(c + Vector2(0, .5) * s, c + Vector2(0, .85) * s, k, 2)
 			for e in [-1, 1]: draw_circle(c + Vector2(.27 * e, -.08) * s, s * .18, k)
-		"special": # projétil com rastro
-			draw_colored_polygon(PackedVector2Array([c + Vector2(1, 0) * s, c + Vector2(.35, -.34) * s, c + Vector2(-.25, -.34) * s, c + Vector2(-.25, .34) * s, c + Vector2(.35, .34) * s]), col); for i in 3: draw_line(c + Vector2(-.45, -.26 + .26 * i) * s, c + Vector2(-1.0 + .2 * (i % 2), -.26 + .26 * i) * s, col, 3.5)
 		"purify": # elos de corrente em cruz
 			draw_line(c + Vector2(0, -1) * s, c + Vector2(0, 1) * s, col, 5); draw_line(c + Vector2(-.66, -.3) * s, c + Vector2(.66, -.3) * s, col, 5); draw_arc(c + Vector2(0, -.3) * s, s * .42, 0, TAU, 24, col, 3, true)
 		"photo": draw_rect(Rect2(c + Vector2(-.95, -.5) * s, Vector2(1.9, 1.25) * s), col, false, 4); draw_arc(c + Vector2(0, .12) * s, s * .4, 0, TAU, 24, col, 4, true); draw_line(c + Vector2(-.4, -.72) * s, c + Vector2(.2, -.72) * s, col, 5); draw_circle(c + Vector2(.66, -.24) * s, s * .1, col)

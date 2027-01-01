@@ -1,6 +1,6 @@
 """Sons realistas: gravações CC0 do acervo ESC-50 + modelo físico de disparo.
-ESC50=caminho do clone; python3 tools/real_sfx.py. Recusa qualquer clipe que não seja CC0."""
-import numpy as np, wave, os, re
+ESC50=caminho do clone; python3 tools/real_sfx.py [regex: grava só estes]. Recusa qualquer clipe que não seja CC0."""
+import numpy as np, wave, os, re, sys
 SR=44100; rng=np.random.default_rng(11); E=os.environ.get('ESC50','/home/user/karolpiczak/esc-50'); R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'); OUT=R+'/assets/sfx/'
 LIC={m[1]:m for m in re.finditer(r"- \[(.+?)\.ogg\]: clip derived from (.+?) \((http\S*?)\) by (.*?) \[(.+?)\]",open(E+'/LICENSE',encoding='utf8').read())}; used={}
 n=lambda d:int(SR*d)
@@ -31,6 +31,7 @@ def room(x,t60=.9,wet=.3,size=1.,dark=3800,pre=.0):
     N=len(x)+len(ir); w=np.fft.irfft(np.fft.rfft(x,N)*np.fft.rfft(ir,N),N); w/=np.abs(w).max()+1e-9; y=w*wet*np.abs(x).max(); y[:len(x)]+=x; return y
 sat=lambda x,g:np.tanh(x*g)/np.tanh(g)
 def save(name,x,g=.85,sr=32000):
+    if len(sys.argv)>1 and not re.fullmatch(sys.argv[1],name): return
     x=flt(x,25); x=x/(np.abs(x).max()+1e-9)*g
     if sr!=SR: x=flt(x,0,sr*.45,8); x=np.interp(np.arange(0,len(x)-1,SR/sr),np.arange(len(x)),x)
     if not name.startswith('loop'):
@@ -47,15 +48,24 @@ def gun(big,seed):
     y=sat(mix(D,(cr,0,1.5),(bl,.0004,1.5),(th,.0006,1.),(real,.001,.8)),2.6)
     me=mix(D,(click(2300*rng.uniform(.95,1.05)),.048,.10),(click(1500),.083,.13)) if not big else mix(D,(click(900,.05),.30,.0),)
     return room(y+me,1.15 if big else .8,.42 if big else .33,1.3 if big else 1.,4200)
-for i in range(3): save(f'shot_{i+1}',gun(0,20+i),.92,44100); save(f'shotgun_{i+1}',gun(1,40+i),.98,44100)
+ring=lambda fs,d,tau:sum(tone(f,f*.998,d)*dec(d,tau*(.6+.8*rng.random()))*rng.uniform(.5,1) for f in fs)/len(fs)
+def silver(big,seed):
+    """disparo de prata: estalo seco, soco nos médios (o celular não toca grave), ferrolho, cápsula no chão e um fio de prata na cauda"""
+    global rng; rng=np.random.default_rng(seed); D=1.5; k=1+.9*big; v=rng.uniform(.96,1.04)
+    cr=flt(noise(D),1500,9500)*dec(D,.0028*k); cr[:n(.0006)]+=np.linspace(2.4,-1.6,n(.0006))
+    punch=tone(520*v/k**.4,150/k**.3,D,.25)*dec(D,.030*k)+.6*tone(980*v/k**.4,310,D,.25)*dec(D,.016*k); sub=tone(118/k**.5,42/k**.3,D,.35)*dec(D,.075*k)
+    gas=flt(noise(D),220,3000/k**.5)*dec(D,.034*k)+.55*flt(noise(D),90,850)*dec(D,.11*k); real=flt(clip('5-160614-A-48',2.37,3.1,.86/k**.3),110,6000); real=real*np.exp(-np.arange(len(real))/SR/(.13*k))
+    y=sat(mix(D,(cr,0,1.5),(punch,.0004,1.15),(sub,.0006,1.1),(gas,.0008,1.25),(real,.001,.9)),3.2)
+    y=room(y,1.5 if big else 1.1,.5 if big else .42,1.7 if big else 1.35,4800); y=mix(len(y)/SR+.3,(y,0,1.),(flt(y,250,2400),.118*k**.3,.13),(flt(y,250,1500),.205*k**.3,.07)) # eco do salão
+    bolt=mix(.16,(click(1850*v,.05),0,.9),(flt(noise(.05),1500,7000)*np.hanning(n(.05)),.01,.14),(click(1250*v,.06),.052,1.)) if not big else mix(.5,(click(780,.07),.0,1.),(flt(noise(.1),500,4500)*np.hanning(n(.1)),.04,.25),(click(640,.08),.17,1.2))
+    shell=mix(.5,*[(ring((4150*v,6230*v,7900*v) if not big else (1900*v,3100*v,4400*v),.16,.022),t,g) for t,g in((.0,1.),(.105,.55),(.17,.3),(.21,.16))])
+    return mix(len(y)/SR,(y,0,1.),(bolt,.05 if not big else .33,.11 if not big else .15),(shell,.47+.05*rng.random() if not big else .82,.055),(ring((2637,3951,5274),1.1,.30)*np.minimum(1,np.arange(n(1.1))/SR/.03),.02,.05))
+for i in range(3): save(f'shot_{i+1}',fade(silver(0,20+i)[:n(1.5)],.0001,.5),.96,44100); save(f'shotgun_{i+1}',fade(silver(1,40+i)[:n(2.3)],.0001,.8),.98,44100)
 rng=np.random.default_rng(3); R0=gun(1,77)
 met=lambda f,a,b,p:flt(clip(f,a,b,p),350)
 save('reload',room(mix(.95,(click(1900,.05),.0,.7),(flt(noise(.09),900,6000)*np.sin(np.linspace(0,np.pi,n(.09))),.03,.10),(met('3-170312-A-31',.28,.42,.55),.07,.5),(flt(noise(.12),700,5000)*np.sin(np.linspace(0,np.pi,n(.12))),.36,.14),(click(1100,.06),.47,1.),(met('3-170312-A-31',.28,.42,.42),.47,.7),(flt(noise(.05),1200,7000)*np.linspace(0,1,n(.05)),.66,.16),(click(1700,.05),.70,.9),(click(1250,.05),.745,1.)),.35,.2),.6)
 save('reload_shotgun',room(mix(1.5,*[(click(820*rng.uniform(.9,1.1),.06),.06+.24*i,.7) for i in range(4)],*[(flt(noise(.06),500,3500)*np.sin(np.linspace(0,np.pi,n(.06))),.02+.24*i,.12) for i in range(4)],(flt(noise(.11),500,4500)*np.linspace(.2,1,n(.11)),1.02,.25),(click(620,.08),1.12,1.),(flt(noise(.09),500,4500)*np.linspace(.2,1,n(.09)),1.2,.22),(click(760,.08),1.29,1.)),.4,.22),.65)
 save('empty',room(mix(.2,(click(2100,.04),0,1)),.3,.15),.4)
-# tiros especiais
-lo=tone(70,26,2.2,.5)*dec(2.2,.55); save('shot_special',room(sat(mix(2.6,(flt(noise(.35),600,9000)*np.linspace(0,1,n(.35))**3,0,.5),(tone(300,2400,.35,2)*np.linspace(0,1,n(.35))**2,0,.25),(R0,.35,1.5),(lo,.35,1.),(flt(clip('5-156999-A-19',1.1,3.4,1.1),300),.36,.7)),1.6),1.8,.45,1.5),.97)
-save('salt_special',room(sat(mix(2.4,(R0,0,1.5),(gun(1,78),.045,1.2),(lo,0,1.),(flt(clip('5-189212-A-12',.5,2.6,.9),700),.06,.9)),1.8),1.4,.4,1.4),.98)
 # impactos
 for i in range(3): save(f'hit_{i+1}',room(sat(mix(.35,(flt(noise(.2),200,2600)*dec(.2,.016),0,1.),(tone(150,70,.2)*dec(.2,.035),0,.9),(flt(clip('2-158746-A-2',.5+.4*i,.9+.4*i,.9),200,2500),.01,.35)),1.6),.4,.2),.6)
 save('crit',room(mix(.7,(flt(clip('3-203371-A-39',0,.5,.9),1500),0,.5),(flt(noise(.3),150,3000)*dec(.3,.03),0,1.),(tone(170,50,.3)*dec(.3,.06),0,1.)),.6,.25),.65)
@@ -117,5 +127,8 @@ for f,p in(('3-117504-A-16',.55),('3-117504-B-16',.6),('3-117504-A-16',.5)):
     x=fade(flt(W(f,p),60,1500),2.,2.); wd[n(i):n(i)+len(x)]+=x[:len(wd)-n(i)]; i+=len(x)/SR-2.
 T=np.arange(n(22))/SR; dr=sum(np.sin(2*np.pi*f*T+2*np.sin(2*np.pi*.07*T+f))*(.6+.4*np.sin(2*np.pi*T*.045*(j+1))) for j,f in enumerate((41.2,43.6,61.7,65.4)))/4
 am=mix(22,(wd,0,.55),(dr,0,.30),(room(flt(clip('5-191497-A-33',.3,2.3,.7),90,1800),2.5,1.2,2.,1500),5.,.10),(room(flt(clip('4-107117-A-33',1.,2.,.6),90,1700),2.5,1.2,2.,1500),13.,.07),(room(flt(clip('3-151081-A-20',3.7,4.5,.5),150,1000),3.,1.6,2.,900),16.,.05)); save('loop_mansion',loopify(am),.55,22050)
+# prata queimando o espectro: impacto molhado, chiado de brasa e um tinido curto
+rng=np.random.default_rng(61); fz=flt(noise(.9),2600,9000)*dec(.9,.16)*(rng.random(n(.9))**6*3+.25); save('sizzle',room(sat(mix(.9,(fz,.0,.5),(ring((1975,2960,4430),.5,.07),0,.45),(flt(noise(.15),180,1400)*dec(.15,.022),0,.8)),4.),.6,.25),.6)
+if len(sys.argv)>1: sys.exit()
 open(R+'/assets/licenses/ESC-50-clipes-CC0.txt','w').write('Trechos de gravações em domínio público (CC0), do acervo ESC-50 (https://github.com/karolpiczak/ESC-50),\ncortados, processados e misturados por tools/real_sfx.py.\n\n'+'\n'.join(f'{k}: {m[2]}, por {m[4]} ({m[3]})' for k,m in sorted(used.items()))+'\n')
 print(len(used),'clipes CC0')

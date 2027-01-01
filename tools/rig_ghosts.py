@@ -1,5 +1,5 @@
 """Dá esqueleto aos fantasmas estáticos (GLB) e grava modelo + textura em assets/spectres.
-Uso: python3 tools/rig_ghosts.py PASTA_COM_OS_GLB   (precisa de numpy e Pillow)
+Uso: python3 tools/rig_ghosts.py PASTA_COM_OS_GLB   (precisa de numpy e Pillow; a Noiva também de scipy e fast-simplification)
 Cada peça solta do modelo é classificada pelo lugar (cabeça, braço, perna, saia, arma) e presa aos ossos."""
 import sys, os, json, struct, io, numpy as np
 from PIL import Image
@@ -15,7 +15,10 @@ M = {
  'imitador':   ('Imitador', 1.90, 1.02, 1.62, (.19, 1.53), (.36, 1.25), (.47, 1.05), (.10, 1.00), (.20, .55), 'lr'),
  'devorador':  ('Devorador', 2.60, .95, 1.66, (.42, 1.60), (.75, 1.25), (.98, .98), (.25, .88), (.46, .50), 'lr'),
  'infernal':   ('Infernal', 2.60, 1.00, 1.62, (.25, 1.48), (.42, 1.20), (.54, 1.04), (.18, .95), (.33, .50), 'lr'),
- 'rastejante': ('Rastejante', 1.75) }
+ 'rastejante': ('Rastejante', 1.75),
+ 'bride':      ('Noiva', 2.40, 1.12, 1.68, (.15, 1.58), (.33, 1.33), (.50, 1.12), (0, 0), (0, 0), 'lr'),
+ 'observer':   ('Observador', 2.60, .95, 1.60, (.20, 1.52), (.48, 1.22), (.76, .95), (0, 0), (0, 0), 'lr') }
+LIFT = {'observer': .15} # paira acima do chão
 FACE = { 'sem_rosto': (.50, .07, .10), 'necromante': (.5, .1, .14), 'bruxa': (.5, .1, .14), 'crianca': (.5, .15, .1) }
 
 def load(p):
@@ -42,14 +45,37 @@ def chain(P, J, blend=.07):
     for i in range(1, len(J) - 1): w = ss(L[i] - blend, L[i] + blend, s); W[:, i] = W[:, i - 1] * w; W[:, i - 1] *= 1 - w
     e = s >= L[-1] - 1e-5; W[e] = 0; W[e, -1] = 1; return W, d
 
+def slim(P, N, UV, I, c, flat):
+    """Alivia peças muito detalhadas: pérolas, flores e fios viram poucos triângulos; a renda perde menos."""
+    import fast_simplification as fs; from scipy.spatial import cKDTree
+    O = [[], [], [], []]; n = 0
+    for k in np.unique(c):
+        ix = np.where(c == k)[0]; f = I.reshape(-1, 3); f = f[c[f[:, 0]] == k]; X = P[ix]; u, a, b = np.unique(np.round(X, 5), axis=0, return_index=True, return_inverse=True); b = b.ravel(); g = b[np.searchsorted(ix, f)]; g = g[(g[:, 0] != g[:, 1]) & (g[:, 1] != g[:, 2]) & (g[:, 0] != g[:, 2])]
+        face = not flat and X[:, 1].min() > 1.6 # o rosto fica inteiro
+        v, t = (X[a], g) if face or len(g) < 24 else fs.simplify(X[a].astype('f4'), g.astype('i4'), target_reduction=.72 if flat else .45)[:2]
+        q = cKDTree(X).query(v)[1]; O[0].append(v); O[1].append(N[ix][q]); O[2].append(UV[ix][q]); O[3].append(t.astype(int) + n); n += len(v)
+    return [np.concatenate(x) for x in O[:3]] + [np.concatenate(O[3]).ravel()]
+def bride_uv(P, N, uv, c):
+    """Véu usa uma cópia limpa da renda; braços usam os braços pintados na arte."""
+    for k in np.unique(c):
+        i = c == k; X = P[i]; lo, hi = X.min(0), X.max(0)
+        if lo[1] > 1.2 and hi[1] > 1.9 and uv[i, 1].min() > .45: uv[i, 0] -= .40
+        elif (lo[0] > .05 or hi[0] < -.05) and hi[0] - lo[0] > .35:
+            g = np.sign(X[0, 0]); Q = [np.array((g * x, y, 0.)) for x, y in ((.13, 1.60), (.33, 1.33), (.53, 1.10))]; T = [np.array((.5 + g * x, y)) for x, y in ((.115, .205), (.195, .325), (.325, .415))]
+            t, d = zip(*(seg(X * (1, 1, 0), a, b) for a, b in zip(Q[:-1], Q[1:]))); w = np.argmin(d, 0); t = np.array(t)[w, np.arange(len(X))]; A = np.array(T)[w]; B = np.array(T)[w + 1]; e = B - A; e /= np.linalg.norm(e * (1, 1.5), axis=1)[:, None]; side = np.stack([-e[:, 1] * 1.5, e[:, 0] / 1.5], 1)
+            D = np.array(Q)[w + 1] - np.array(Q)[w]; D /= np.linalg.norm(D, axis=1)[:, None]; l = N[i, 0] * D[:, 1] - N[i, 1] * D[:, 0]; uv[i] = A + (B - A) * t[:, None] + side * (l * .017)[:, None]
+    return uv
 def rig(name, cfg, src):
     j, acc, im = load(os.path.join(src, cfg[0] + '.glb')); V = [[] for _ in range(6)]; n0 = 0 # P N UV C I parte
     for m in j['meshes']:
         for q in m['primitives']:
             if name == 'ceifador' and j['materials'][q['material']]['name'] == 'Luz': continue # os olhos já estão pintados
             a = q['attributes']; P = acc(a['POSITION']).astype(float); I = acc(q['indices']).ravel().astype(int); mt = j['materials'][q['material']]; col = np.array(mt.get('pbrMetallicRoughness', {}).get('baseColorFactor', [1, 1, 1, 1]), float); em = any(mt.get('emissiveFactor', [0]))
-            tex = 'baseColorTexture' in mt.get('pbrMetallicRoughness', {}); uv = acc(a['TEXCOORD_0']).astype(float) if tex else np.full((len(P), 2), -.5 if em else -.9); c = comps(P, I)
-            C = np.ones((len(P), 4)); C[:, :3] = 1 if tex else col[:3]; V[0].append(P); V[1].append(acc(a['NORMAL']).astype(float)); V[2].append(uv); V[3].append(C); V[4].append(I + n0); V[5].append(c + n0 * 2 + 1); n0 += len(P)
+            tex = 'baseColorTexture' in mt.get('pbrMetallicRoughness', {}); uv = acc(a['TEXCOORD_0']).astype(float) if tex else np.full((len(P), 2), -.5 if em else -.9); c = comps(P, I); nr = acc(a['NORMAL']).astype(float)
+            if name == 'bride': P, nr, uv, I = slim(P, nr, uv, I, c, not tex); c = comps(P, I); uv = bride_uv(P, nr, uv, c) if tex else uv
+            C = np.ones((len(P), 4)); C[:, :3] = 1 if tex else col[:3]; C[(np.abs(P[:, 0]) > .42) & (name == 'bride') & (not tex), :3] *= (1.1, .42, .40)
+            if name == 'bride' and not tex: y = (P[:, 2] > .07) & (np.abs(P[:, 0]) < .05) & (np.abs(P[:, 1] - 1.825) < .012); uv[y] = -.5; C[y, :3] = (.85, .92, 1)
+            V[0].append(P); V[1].append(nr); V[2].append(uv); V[3].append(C); V[4].append(I + n0); V[5].append(c + n0 * 2 + 1); n0 += len(P)
     P, N, UV, C, I, part = [np.concatenate(x) for x in V]
     J = {}; par = {}
     def bone(n, p, up): J[n] = np.array(p, float); par[n] = up
@@ -74,6 +100,22 @@ def rig(name, cfg, src):
             elif c[2] > .2 and abs(c[0]) < .4: put(ix, 'head', 1)
             else: put(ix, 'chest', 1)
         for k, h, t, f, ix in legs: w, _ = chain(P[ix], [h, t, f], .05); w[:, 1] += w[:, 2]; put(ix, 'leg' + k, w[:, 0]); put(ix, 'shin' + k, w[:, 1])
+    elif name in ('bride', 'observer'):
+        _, _, hy, ny, sh, el, wr, _, _, down = cfg; low = 'skirt' if name == 'bride' else 'tail'; A = {}
+        bone('hips', (0, hy, 0), 'root'); bone('chest', (0, hy + .18, 0), 'hips'); bone('head', (0, ny, 0), 'chest'); bone(low, (0, hy - .08, 0), 'hips')
+        if name == 'bride': bone('veil', (0, 1.84, -.07), 'head')
+        for s, k in (('l', 1), ('r', -1)):
+            A[s] = [np.array((q[0] * k, q[1], 0.)) for q in (sh, el, wr)]
+            for n, q, u in zip(('arm', 'fore', 'hand'), A[s], ('chest', f'arm.{s}', f'fore.{s}')): bone(f'{n}.{s}', q, u)
+        for ix in ids:
+            X = P[ix]; lo, hi = X.min(0), X.max(0); c = X.mean(0); s = 'l' if c[0] > 0 else 'r'; mid = lo[0] < -.02 and hi[0] > .02
+            if name == 'bride' and hi[1] > 1.9 and lo[1] < 1.6: # véu e cabelo: presos à cabeça, as pontas caem sobre o tronco
+                u = ss(1.84, 1.5, X[:, 1]); q = u * ss(1.62, 1.4, X[:, 1]) * .55; put(ix, 'head', 1 - u); put(ix, 'veil', u - q); put(ix, 'chest', q)
+            elif lo[1] > ny - .07 and abs(c[0]) < .26: put(ix, 'head', 1)
+            elif abs(c[0]) > wr[0] - (.1 if name == 'bride' else .22) and c[1] < wr[1] + .06 and c[1] > wr[1] - .4 and not mid and hi[1] < wr[1] + .12: put(ix, f'hand.{s}', 1)
+            elif not mid and hi[0] - lo[0] > .35 and hi[1] > sh[1] and lo[1] < wr[1] + .05:
+                w, _ = chain(X, A[s]); w0 = ss(sh[0] - .08, sh[0] + .06, np.abs(X[:, 0])); put(ix, 'chest', w[:, 0] * (1 - w0)); put(ix, f'arm.{s}', w[:, 0] * w0); put(ix, f'fore.{s}', w[:, 1]); put(ix, f'hand.{s}', w[:, 2])
+            else: u = ss(hy - .04, hy + .2, X[:, 1]); d = ss(hy, hy * .35, X[:, 1]); h = ss(ny - .05, ny + .05, X[:, 1]); put(ix, 'chest', u * (1 - h)); put(ix, 'head', u * h); put(ix, 'hips', (1 - u) * (1 - d)); put(ix, low, (1 - u) * d)
     else:
         _, _, hy, ny, sh, el, wr, lg, kn, down = cfg; bone('hips', (0, hy, 0), 'root'); bone('chest', (0, hy + .18, 0), 'hips'); bone('head', (0, ny, 0), 'chest'); bone('skirt', (0, hy, 0), 'hips'); A = {}; G = {}
         for s, k in (('l', 1), ('r', -1)):
@@ -102,7 +144,8 @@ def rig(name, cfg, src):
             elif c[1] > ny: put(ix, 'head', 1)
             elif c[1] < hy and not mid and hi[1] < hy: put(ix, f'leg.{s}', 1)
             else: u = ss(hy - .05, hy + .25, X[:, 1]); h = ss(ny - .04, ny + .05, X[:, 1]); put(ix, 'hips', 1 - u); put(ix, 'chest', u * (1 - h)); put(ix, 'head', u * h)
-        # braços descem para a posição de descanso: as mesmas poses servem a todos
+    # braços descem para a posição de descanso: as mesmas poses servem a todos
+    if name != 'rastejante':
         for s in down:
             k = 1 if s == 'l' else -1; a = A[s]; ang = lambda d, want: np.arctan2(abs(d[0]), -d[1]) - np.radians(want)
             r1 = ang(a[1] - a[0], 13); r2 = ang(a[2] - a[1], 7)
@@ -112,12 +155,31 @@ def rig(name, cfg, src):
             J[f'fore.{s}'] = e2; J[f'hand.{s}'] = h2
     N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
     # escala e chão
-    k = cfg[1] / (P[:, 1].max() - P[:, 1].min()); y0 = P[:, 1].min(); off = np.array((0, y0, 0)); P = (P - off) * k
+    k = cfg[1] / (P[:, 1].max() - P[:, 1].min()); y0 = P[:, 1].min(); off = np.array((0, y0 - LIFT.get(name, 0) / k, 0)); P = (P - off) * k
     for b in J: J[b] = (J[b] - off) * k if b != 'root' else J[b]
     names = list(J); wm = np.stack([W.get(b, np.zeros(len(P))) for b in names], 1); wm /= wm.sum(1, keepdims=True); ji = np.argsort(-wm, 1)[:, :4]; jw = np.take_along_axis(wm, ji, 1); jw /= jw.sum(1, keepdims=True)
     write(os.path.join(OUT, name + '.glb'), P, N, UV, C, ji, jw, I, names, J, par); skin(name, im); print(name, 'tris', len(I) // 3, 'ossos', len(names), 'escala %.2f' % k)
 
+def noise(n, f, seed):
+    r = np.random.default_rng(seed).random((f, f)); return np.asarray(Image.fromarray((r * 255).astype('u1')).resize((n, n), Image.BICUBIC)) / 255.
+def bride_skin(im):
+    """Fundo branco vira a cor vizinha; sangue na boca, pescoço, corpete, mãos e escorrendo na saia."""
+    from scipy.ndimage import distance_transform_edt, binary_dilation
+    n = 1024; a = np.asarray(im.resize((n, n), Image.LANCZOS)).astype(float); mn = a.min(2); bg = (mn > 212) & (a.max(2) - mn < 22); yy, xx = np.mgrid[0:n, 0:n] / n; bg &= np.hypot(xx - .5, (yy - .125) * 1.5) > .12
+    ix = distance_transform_edt(binary_dilation(bg, iterations=2), return_distances=False, return_indices=True); a = a[ix[0], ix[1]]
+    q = lambda v: int(v * n); a[q(.45):q(.79), q(0):q(.13)] = a[q(.45):q(.79), q(.40):q(.53)]
+    b = np.zeros((n, n)); g = np.random.default_rng(7)
+    def blob(x, y, rx, ry, v): np.maximum(b, v * np.exp(-((xx - x) / rx) ** 2 - ((yy - y) / ry) ** 2), out=b)
+    def drip(x, y, l, w, v): u = np.clip((yy - y) / l, 0, 1); cx = x + .006 * np.sin(yy * 60 + x * 90); np.maximum(b, v * np.exp(-((xx - cx) / (w * (1 - .55 * u))) ** 2) * (yy > y) * ss(1, .8, u), out=b)
+    blob(.5, .152, .030, .016, .95); blob(.5, .185, .022, .03, 1); blob(.5, .225, .05, .03, .95); blob(.495, .285, .075, .035, 1); blob(.51, .34, .05, .04, .8)
+    for x, y, l, w in ((.482, .15, .06, .004), (.515, .15, .08, .005), (.50, .17, .22, .009), (.47, .25, .14, .006), (.53, .26, .17, .007), (.45, .30, .10, .005)): drip(x, y, l, w, 1)
+    for s in (-1, 1): blob(.5 + s * .325, .41, .035, .03, .95); blob(.5 + s * .25, .37, .02, .02, .62)
+    for _ in range(15): x = .5 + g.normal() * .15; y = g.uniform(.40, .78); blob(x, y, g.uniform(.012, .04), g.uniform(.015, .045), g.uniform(.6, .95)); drip(x, y, g.uniform(.06, .2), g.uniform(.003, .009), .95)
+    blob(.5, .97, .5, .05, .72); k = noise(n, 26, 1) * .5 + noise(n, 90, 2) * .3 + noise(n, 260, 3) * .2; d = b * 1.3 - .12 - k; m = ss(0, .12, d) * .9; lum = a.mean(2) / 255; c = np.stack([12 + lum * (128 - 62 * ss(.1, .5, d)), lum * 15 + 2, lum * 13 + 3], 2); halo = (ss(-.2, 0, d) * (1 - m))[..., None]
+    m[q(.45):q(.79), :q(.13)] = 0; halo[q(.45):q(.79), :q(.13)] = 0
+    a *= 1 - halo * np.array((.18, .38, .45)); a = a * (1 - m[..., None]) + c * m[..., None]; Image.fromarray(np.clip(a, 0, 255).astype('u1')).save(os.path.join(OUT, 'bride_skin.png'), optimize=True)
 def skin(name, im):
+    if name == 'bride': return bride_skin(im)
     a = np.asarray(im.resize((768, 768), Image.LANCZOS)).astype(float); mn = a.min(2); mx = a.max(2); white = ss(196, 226, mn) * (1 - ss(18, 46, mx - mn)) # restos de fundo branco entre os tecidos
     if name in FACE:
         x, y, r = FACE[name]; yy, xx = np.mgrid[0:768, 0:768] / 768.; white *= ss(r, r * 1.5, np.hypot(xx - x, yy - y))

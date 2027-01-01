@@ -1,8 +1,6 @@
 class_name Observer extends Foe
 ## Lento sob o olhar do jogador, veloz fora dele. Aparece pelas costas e investe.
 
-var eye: MeshInstance3D
-var eye_mat: ShaderMaterial
 var body: SpectreModel
 var watched := false
 var hits := 0
@@ -26,9 +24,11 @@ const P := {
 
 func _init() -> void:
 	id = "observer"; hp_max = Game.ENTITIES.observer.hp; tint = PURPLE; radius = .62; height = 2.75
-	body = SpectreModel.make("observer", { rim_col = PURPLE, rim = 1.15, gain = .62, fade_h = .85 }); add_child(body); mat = body.mat
-	eye_mat = Mats.shader("eye"); eye = Mats.sphere(.186, eye_mat, Vector3(0, .285, .045), null); eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; body.attach("head", eye)
+	body = model(); add_child(body); mat = body.mat
 	var l := Mats.omni(PURPLE, 1.1, 2.6, Vector3(0, .25, .5), self); remove_child(l); body.attach("head", l); body.set_pose(P.idle)
+
+## O olho faz parte do modelo: brilha roxo e fica vermelho antes da investida.
+static func model() -> SpectreModel: return SpectreModel.make("observer", { rim_col = PURPLE, rim = .6, gain = .50, fade_h = .5, atlas = 1.0, lit = 2.4, rage = 1.0, wind = 0.0 })
 
 func demo(s: String) -> void: body.set_pose(P.get(s, P.idle)); heat = 1.0 if s in ["wind", "lunge"] else 0.0; _paint()
 
@@ -51,7 +51,7 @@ func _seen() -> bool:
 func think(dt: float) -> void:
 	watched = _seen(); cool -= dt; var d := to_player(); var dist := d.length(); var dir := d.normalized()
 	body.position.y = sin(st * 2.2) * .06; body.set_pose(P.get(state, P.idle), 260.0 if state in ["lunge", "wind"] else 60.0)
-	var lk := d.normalized().rotated(Vector3.UP, -rotation.y); eye_mat.set_shader_parameter("gaze", Vector2(lk.x, -.25)); trail -= dt
+	trail -= dt
 	if trail <= 0 and (state == "lunge" or (state == "stalk" and not watched)): trail = .07 if state == "lunge" else .16; _ghost_trail()
 	match state:
 		"idle", "stalk":
@@ -61,11 +61,11 @@ func think(dt: float) -> void:
 			if dist < 3.4 and cool <= 0: go("wind"); Sfx.at("charge", global_position, .7, 1.3)
 			elif watched and st > 4.5: go("vanish"); Sfx.at("teleport", global_position, .8)
 		"vanish":
-			fade = move_toward(fade, 0, dt * 4); mat.set_shader_parameter("dissolve", clampf(st / .35, 0, 1)); eye.visible = st < .2
+			fade = move_toward(fade, 0, dt * 4); mat.set_shader_parameter("dissolve", clampf(st / .35, 0, 1))
 			if st > .75:
 				var back: Vector3 = player.global_basis.z if not player.has_method("aim_back") else player.aim_back()
 				position = player.global_position + Vector3(back.x, 0, back.z).normalized() * 3.2; position.y = home.y; reset_physics_interpolation()
-				mat.set_shader_parameter("dissolve", 0.0); eye.visible = true; fade = 1; rotation.y = atan2(-back.x, -back.z); cool = 0
+				mat.set_shader_parameter("dissolve", 0.0); fade = 1; rotation.y = atan2(-back.x, -back.z); cool = 0
 				Fx.ring(global_position, tint, 2, .4); Sfx.at("whisper", global_position, 1.2); if mission: mission.threat_behind(self)
 				go("wind"); Sfx.at("charge", global_position, .8, 1.3)
 		"wind": # olho vermelho = vai investir
@@ -81,7 +81,7 @@ func think(dt: float) -> void:
 	_paint()
 
 func _paint() -> void:
-	mat.set_shader_parameter("alpha", fade); mat.set_shader_parameter("heat", heat); eye_mat.set_shader_parameter("heat", heat); eye_mat.set_shader_parameter("slit", .05 + .08 * (1 - heat) if not watched else .035); eye_mat.set_shader_parameter("power", (1.0 + heat * .8) * (.55 + .3 * sin(st * 11) if weak else 1.0))
+	mat.set_shader_parameter("alpha", fade); mat.set_shader_parameter("heat", heat); mat.set_shader_parameter("lit", (2.4 + heat * 1.6) * (.55 + .3 * sin(st * 11) if weak else 1.0))
 
 ## Rastro de silhuetas roxas quando se move rápido.
 func _ghost_trail() -> void:

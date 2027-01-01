@@ -59,7 +59,7 @@ func _fight(fs: Array, dt: float) -> void:
 	var v := f.global_position - p.global_position; _face(v, dt); var l := v.normalized().rotated(Vector3.UP, -p.yaw); var d := v.length(); var c := p.cmd
 	if f.weak: c.move = Vector2(l.x, l.z) if d > 4 else Vector2.ZERO; c.use = d < 6.5; return
 	c.fire = true; c.move = Vector2(side, .6 if d < 4 else -.5 if d > 8 else 0).limit_length(1); if fmod(t, 2.5) < dt: side = -side
-	c.blink = fmod(t, 6) < .1; c.burst = d < 5 and fmod(t, 5) < .1; c.demon = p.corruption >= 76; c.special = fmod(t, 1) < .1; c.purify = fmod(t, 2) < .1 and p.rites.focus() != null and not (p.rites.resists(p.rites.focus()) and Game.known.get(p.rites.focus().id, false)); c.photo = fmod(t, 1.5) < .1 and p.rites.needs_photo() and p.rites.focus() != null; c.dome = d < 4 and fmod(t, 3) < .1
+	c.blink = fmod(t, 6) < .1; c.burst = d < 5 and fmod(t, 5) < .1; c.demon = p.corruption >= 76; c.purify = fmod(t, 2) < .1 and p.rites.focus() != null and not (p.rites.resists(p.rites.focus()) and Game.known.get(p.rites.focus().id, false)); c.photo = fmod(t, 1.5) < .1 and p.rites.needs_photo() and p.rites.focus() != null; c.dome = d < 4 and fmod(t, 3) < .1
 	var hot := f.state in ["lunge"] or (f.state in ["wind", "scream", "combo", "slam", "swing", "graves"] and f.st > .45); for o in m.orbs: if o.node.global_position.distance_to(p.global_position) < 2: hot = true
 	for s in m.shocks: if absf(Vector2(p.global_position.x - s.c.x, p.global_position.z - s.c.z).length() - s.r) < 1.6: hot = true
 	c.dodge = hot and randf() < .12

@@ -52,11 +52,7 @@ func _ok() -> bool: return is_instance_valid(m) and not m.over and m.stage == "m
 func ghost(kind: String, pos: Vector3, pose: String, look := true) -> SpectreModel:
 	var s: SpectreModel; var P: Dictionary = Observer.P if kind == "observer" else Bride.P if kind == "bride" else Wraith.P
 	if Wraith.T.has(kind): s = Wraith.model(kind)
-	elif kind == "observer":
-		s = SpectreModel.make("observer", { rim_col = Observer.PURPLE, rim = 1.15, gain = .62, fade_h = .85 }); s.attach("head", Mats.sphere(.186, Mats.shader("eye"), Vector3(0, .285, .045), null))
-	else:
-		s = SpectreModel.make("bride", { rim_col = Bride.PALE, rim = .5, fade_h = .06, lace = 1.0, rough = .88, wind = .6, stain = 1.0 }); s.scale = Vector3.ONE * 1.04
-		for x in [-1, 1]: s.attach("head", Mats.sphere(.0168, Mats.glow(Color(.85, .90, .95), 1.15), Vector3(.0367 * x, .1299, .1132), null))
+	else: s = Observer.model() if kind == "observer" else Bride.model()
 	m.add_child(s); s.global_position = pos; s.set_pose(P.get(pose, P.idle), 400)
 	if look: var d := m.player.cam.global_position - pos; s.rotation.y = atan2(d.x, d.z)
 	return s
@@ -79,14 +75,14 @@ func whisper_at(deg: float) -> void: var s = spot(deg, 3.0); Sfx.at("whisper", s
 
 const FACE := {
 	observer = { chest = Vector3(4, 0, 0), head = Vector3(0, 0, 5), "arm.l" = Vector3(-96, 0, 10), "fore.l" = Vector3(-24, 0, 0), "hand.l" = Vector3(-20, 0, 0) },
-	bride = { chest = Vector3(0, 0, 0), head = Vector3(2, 0, -6), jaw = Vector3(20, 0, 0), "arm.l" = Vector3(-84, 0, -8), "fore.l" = Vector3(-14, 0, 0), "hand.l" = Vector3(-34, 0, 0) },
+	bride = { chest = Vector3(0, 0, 0), head = Vector3(2, 0, -6), jaw = Vector3(20, 0, 0), "arm.l" = Vector3(-70, 0, 30), "fore.l" = Vector3(-30, 0, 0), "hand.l" = Vector3(-10, 0, 0) },
 }
 ## Ataque à câmera: surge colado, grita, some. Sem dano.
 func _slam_face(k: String, silent := false) -> void:
-	var c := m.player.cam; var f := -c.global_basis.z; f.y = 0; f = f.normalized(); var s := ghost(k, c.global_position + f * 1.75, "idle"); s.set_pose(FACE.get(k, Wraith.FACE), 500); s.global_position.y = c.global_position.y - (2.40 if k == "observer" else 2.20 if k == "bride" else Wraith.T[k].eye); s.mat.set_shader_parameter("near_fade", 0.0); m.player.model.visible = false; m.player.hide_body = .55
-	s.mat.set_shader_parameter("heat", .7 if k == "observer" else .0); Fx.flash(c.global_position + f * .9, Color(.8, .88, 1), 2.2, 3, .6)
+	var c := m.player.cam; var f := -c.global_basis.z; f.y = 0; f = f.normalized(); var s := ghost(k, c.global_position + f * 1.75, "idle"); s.set_pose(FACE.get(k, Wraith.FACE), 500); s.global_position.y = c.global_position.y - (2.46 if k == "observer" else 2.12 if k == "bride" else Wraith.T[k].eye); s.mat.set_shader_parameter("near_fade", 0.0); m.player.model.visible = false; m.player.hide_body = .55
+	s.mat.set_shader_parameter("heat", .7 if k == "observer" else .0); Fx.flash(c.global_position + f * .9, Color(.8, .88, 1), 2.2, 3, .6); var lz: float = m.player.lamp.position.z; m.player.lamp.position.z = .2
 	if not silent: Sfx.play("sting", 1.0, 1, 0); Sfx.play("scream", 1.0, .85); Fx.kick(1.0); m.hud.glitch = .35; _buzz(220)
-	var w := s.create_tween(); w.tween_property(s, "global_position", s.global_position - f * .95, .14).set_ease(Tween.EASE_IN); await _wait(.5); vanish(s, .2); await _wait(.25)
+	var w := s.create_tween(); w.tween_property(s, "global_position", s.global_position - f * .95, .14).set_ease(Tween.EASE_IN); await _wait(.5); vanish(s, .2); m.player.lamp.position.z = lz; await _wait(.25)
 func _buzz(ms: int) -> void: if m.hud.touch: Input.vibrate_handheld(ms)
 
 # ---- assombrações: o susto termina em um fantasma de verdade

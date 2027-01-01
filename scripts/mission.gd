@@ -149,10 +149,9 @@ func _foe_gone(f: Foe, cap: bool) -> void:
 	if cap:
 		player.stats.caps += 1; caps[f.id] += 1; gain(int(8 * k), int(6 * k), f.center()); player.energy = player.energy_max; player.add_corruption(-8)
 		_absorb(f)
-	elif f.photo: player.stats.caps += 1; caps[f.id] += 1; _absorb(f); player.heal(14); player.rites.add(20); gain(int(12 * k), int(5 * k), f.center()); Fx.number(f.center() + Vector3.UP * .8, "PRESA NA FOTO" if f.id in ["bride", "crianca", "bruxa"] else "PRESO NA FOTO", Color(.86, .93, 1), 1.2)
-	elif f.pure: player.stats.kills += 1; player.heal(14); player.add_corruption(-12); player.rites.add(20); gain(int(10 * k), int(4 * k), f.center()); Fx.number(f.center() + Vector3.UP * .8, "PURIFICADO", Rites.GOLD, 1.2)
+	elif f.photo: player.stats.caps += 1; caps[f.id] += 1; _absorb(f); player.heal(14); gain(int(12 * k), int(5 * k), f.center()); Fx.number(f.center() + Vector3.UP * .8, "PRESA NA FOTO" if f.id in ["bride", "crianca", "bruxa"] else "PRESO NA FOTO", Color(.86, .93, 1), 1.2)
+	elif f.pure: player.stats.kills += 1; player.heal(14); player.add_corruption(-12); gain(int(10 * k), int(4 * k), f.center()); Fx.number(f.center() + Vector3.UP * .8, "PURIFICADO", Rites.GOLD, 1.2)
 	elif f.id != "gravedigger":
-		player.rites.add(12)
 		player.stats.kills += 1; for i in (1 if f.id == "minion" else 3): drop(f.center(), "hp" if i == 0 else "cr", 9 if i == 0 else int(8 * k))
 
 ## A primeira espécie capturada fortalece um poder, a segunda fortalece outro.

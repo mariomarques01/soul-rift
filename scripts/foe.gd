@@ -61,7 +61,7 @@ func go(s: String) -> void: state = s; st = 0.0
 func hit(amount: float, dir: Vector3, crit := false, knock := 0.0) -> void:
 	if not alive or spawn_t > 0.3: return
 	if exposed > 0: amount *= 1.5
-	hp -= amount; flash = 1.0; push += Vector3(dir.x, 0, dir.z).normalized() * knock
+	hp -= amount; flash = 1.0; push += Vector3(dir.x, 0, dir.z).normalized() * knock; if alive: _feel(dir, amount, crit, knock)
 	Fx.number(center() + Vector3(0, height * 0.4, 0), str(int(round(amount))), Game.COL.gold if crit or exposed > 0 else Color.WHITE, 1.3 if crit else 0.9)
 	Sfx.at("crit" if crit else "hit", global_position, 1.0)
 	if state == "seize" and knock >= 1.5: _unline(); go("recover"); exposed = 1.3; tk = 6
@@ -71,6 +71,16 @@ func hit(amount: float, dir: Vector3, crit := false, knock := 0.0) -> void:
 	elif hp <= 0.0: die(false)
 
 func on_hit(_a: float, _k: float) -> void: pass
+
+## Sente o golpe: o corpo dobra para trás, geme de dor e solta cinzas.
+var pain_t := 0.0
+func _feel(dir: Vector3, amount: float, crit: bool, knock: float) -> void:
+	var k := clampf(.55 + amount / 60.0 + knock * .15, .6, 1.6); var b = get("body"); var d := dir.normalized()
+	if b is SpectreModel: b.flinch(k, b.global_basis.x.normalized().dot(d))
+	Fx.cinders(center() - d * radius * .5 + Vector3(randf_range(-.15, .15), randf_range(-.2, .35) * height * .4, 0), d, k, radius)
+	if crit or knock >= .5: Sfx.at("sizzle", center(), .8, randf_range(.9, 1.15))
+	var now := Time.get_ticks_msec() * .001
+	if real and can_capture and now > pain_t: pain_t = now + randf_range(.9, 1.5); Sfx.at(voices().pick_random(), center(), 1.0, 1.35)
 
 ## No limite, a entidade para e pode ser capturada. O primeiro golpe nunca pula essa janela.
 func _weaken() -> void:
@@ -153,7 +163,9 @@ func _physics_process(dt: float) -> void:
 		if spawn_t <= 0: rise = 0; if mat: mat.set_shader_parameter("dissolve", 0.0)
 		return
 	_ambient(dt); if not alive: return
-	if push.length() > 0.05: position += push * dt * 5.0; push = push.lerp(Vector3.ZERO, minf(1, dt * 7))
+	if push.length() > 0.05:
+		var q := push * dt * 5.0; var o := global_position + Vector3.UP; push = push.lerp(Vector3.ZERO, minf(1, dt * 7))
+		if player.clear_line(o, o + q + q.normalized() * radius): position += q # a parede segura o empurrão
 	if weak:
 		weak_t -= dt
 		if weak_t <= 0: weak = false; hp = hp_max * 0.45; cap = 0; can_capture = true; go("idle"); Fx.ring(global_position, Game.COL.evil, 2.5)

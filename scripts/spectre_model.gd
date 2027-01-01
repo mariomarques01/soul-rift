@@ -38,6 +38,17 @@ func set_pose(p: Dictionary, k := 70.0) -> void:
 ## Pose já completa para os dois lados (Hunter).
 func set_raw(p: Dictionary, k: float) -> void: stiff = k; pose = p
 
+## Tranco de dor: tronco e cabeça vão para trás e os braços abrem; a mola traz de volta.
+func flinch(k: float, side := 0.0) -> void:
+	for b in bones:
+		var v := Vector3.ZERO
+		if b == "chest": v = Vector3(-300, 130 * side, -170 * side)
+		elif b == "head": v = Vector3(-420, 0, 260 * side)
+		elif b == "hips": v = Vector3(-90, 0, 0)
+		elif b.begins_with("arm"): v = Vector3(150, 0, 190 if b.ends_with("l") else -190)
+		elif b.begins_with("fore"): v = Vector3(-240, 0, 0)
+		if v != Vector3.ZERO: vel[b] = (vel[b] + v * k).limit_length(700)
+
 func _process(dt: float) -> void:
 	dt = minf(dt, .033); t += dt; twitch = maxf(0, twitch - dt); if not human and randf() < dt * .28: twitch = .16
 	for b in bones:

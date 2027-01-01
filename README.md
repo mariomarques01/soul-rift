@@ -13,7 +13,6 @@ Dá para extrair antes, a partir do primeiro selo. Ao cair, você perde 65% do q
 | Andar / olhar | arrastar à esquerda / à direita | WASD / mouse |
 | Mirar e atirar | segurar o botão de tiro e arrastar | mouse, clique esquerdo |
 | Esquiva / salto fantasma | um toque / dois toques | espaço / Q |
-| Tiro especial | botão que aparece perto de um fantasma | V |
 | Exorcismo (mire no fantasma) / círculo sagrado | tocar / segurar | 1 / 2 |
 | Flash da câmera espiritual (quem resiste ao exorcismo) | botão | 3 |
 | Grito, demônio | botão que aparece quando dá para usar | E, G |

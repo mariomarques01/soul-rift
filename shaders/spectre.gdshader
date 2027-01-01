@@ -25,6 +25,7 @@ uniform sampler2D lace_tex : filter_linear_mipmap_anisotropic, repeat_enable; //
 uniform float stain = 0.0;
 uniform float atlas = 0.0; // modelo com textura própria: UV2 < 0 é cor lisa, perto de -0.5 é luz
 uniform float lit = 0.0;   // partes vivas da textura brilham no escuro
+uniform float rage = 0.0;  // quanto o brilho fica vermelho antes do ataque
 varying vec3 lp;
 varying float cloth;
 varying float hair;
@@ -77,6 +78,6 @@ void fragment(){
 	BACKLIGHT = base * cloth * 0.5 + vec3(0.16, 0.035, 0.02) * skinf;
 	vec3 em = rc * fr * rim * (0.55 + 0.45 * noise(lp * 5.0 - vec3(0.0, TIME * 1.4, 0.0))) + rc * rim * 0.5 * (1.0 - mistf) + rc * 0.10 * weak;
 	em += rc * 3.0 * smoothstep(dissolve + 0.10, dissolve, d) * step(0.001, dissolve);
-	if (atlas > 0.5) { float mx = max(base.r, max(base.g, base.b)), mn = min(base.r, min(base.g, base.b)); em += base * smoothstep(0.10, 0.55, mx - mn) * lit * (0.85 + 0.15 * sin(TIME * 3.0 + lp.y * 4.0)); if (UV2.x > -0.7 && UV2.x < 0.0) em += COLOR.rgb * 3.0; }
+	if (atlas > 0.5) { float mx = max(base.r, max(base.g, base.b)), mn = min(base.r, min(base.g, base.b)); em += mix(base, vec3(mx * 1.5, mx * 0.10, mx * 0.05), rage * heat) * smoothstep(0.10, 0.55, mx - mn) * lit * (0.85 + 0.15 * sin(TIME * 3.0 + lp.y * 4.0)); if (UV2.x > -0.7 && UV2.x < 0.0) em += COLOR.rgb * 3.0; }
 	EMISSION = em + vec3(1.0) * flash * 0.55 + add_col;
 }

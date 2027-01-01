@@ -9,8 +9,8 @@ const COL := {
 	evil = Color("ff3d3d"), gold = Color("ffc65c"), ink = Color("0a0b14"), text = Color("e8ecf8"), dim = Color("8d95b0"),
 }
 const WEAPONS := {
-	pistol = { name = "Pistola Espectral", desc = "Precisa e rápida. O último tiro do pente explode.", dmg = 15.0, rate = 4.6, clip = 14, reload = 1.05, pellets = 1, spread = 0.5, range = 42.0, auto = true, knock = 0.6, price = 0, color = Color("45b8ff"), special = "RAIO DE PRATA", gain = 6.0 },
-	shotgun = { name = "Shotgun Exorcista", desc = "Dano brutal de perto. Empurra e interrompe ataques.", dmg = 11.0, rate = 1.25, clip = 5, reload = 1.6, pellets = 8, spread = 5.5, range = 17.0, auto = true, knock = 3.2, price = 250, color = Color("ffc65c"), special = "SAL EM CHAMAS", gain = 16.0 },
+	pistol = { name = "Pistola Espectral", desc = "Precisa e rápida. Balas de prata; a última do pente explode.", dmg = 20.0, rate = 4.6, clip = 14, reload = 1.05, pellets = 1, spread = 0.5, range = 42.0, auto = true, knock = 0.85, price = 0, color = Color("45b8ff"), gain = 6.0 },
+	shotgun = { name = "Shotgun Exorcista", desc = "Chumbo de prata: dano brutal de perto. Empurra e interrompe ataques.", dmg = 13.0, rate = 1.25, clip = 5, reload = 1.6, pellets = 8, spread = 5.5, range = 17.0, auto = true, knock = 3.2, price = 250, color = Color("ffc65c"), gain = 16.0 },
 }
 const POWERS := {
 	blink = { name = "Teletransporte", from = "observer", desc = "Atravessa inimigos e ataques. Deixa uma explosão para trás.", cost = 25.0, corr = 9.0, cd = 4.0 },

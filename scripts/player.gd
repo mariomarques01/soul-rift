@@ -12,7 +12,8 @@ const DEMON_TIME := 9.0
 const CRASH_TIME := 5.0
 
 # comandos do quadro (HUD, teclado ou robô de teste)
-var cmd := { move = Vector2.ZERO, fire = false, free = false, dodge = false, reload = false, blink = false, burst = false, demon = false, use = false, special = false, purify = false, dome = false, photo = false }
+const SILVER := Color(.86, .93, 1.0) # bala de prata
+var cmd := { move = Vector2.ZERO, fire = false, free = false, dodge = false, reload = false, blink = false, burst = false, demon = false, use = false, purify = false, dome = false, photo = false }
 var was := {}              # comandos do quadro anterior, para reconhecer um toque novo
 var mission: Node
 var model: HunterModel     # braços e arma, presos à câmera
@@ -157,7 +158,6 @@ func _actions(dt: float, wish: Vector3) -> void:
 	if cmd.demon and corruption >= 76: become_demon()
 	if cmd.blink: _blink(wish)
 	if cmd.burst: _burst()
-	if cmd.special and not was.get("special", false): rites.special()
 	if cmd.purify and not was.get("purify", false): rites.purify()
 	if cmd.dome and not was.get("dome", false): rites.sanctuary()
 	if cmd.photo and not was.get("photo", false): rites.photo()
@@ -181,20 +181,21 @@ func _fire() -> void:
 	var w := wdata(); fire_t = 1.0 / w.rate / (1.25 if demon > 0 else 1.0); ammo -= 1; stats.shots += 1
 	var last: bool = ammo == 0 and Game.weapon == "pistol"; var col: Color = Game.COL.evil if demon > 0 else w.color
 	Sfx.play(Game.weapon if Game.weapon == "shotgun" else "shot", .9, .84 if last else 1.0, .03); model.shot("shoot", 2.0); cam_kick = .012 if w.pellets == 1 else .04; Fx.kick(.05 if w.pellets == 1 else .28)
-	var mz := model.muzzle.global_position; Fx.flash(mz, col, 3.5, 5, .08); Fx.spark(mz - cam.global_basis.z * .5, col, .12)
+	var fire_col := col if demon > 0 else Color(1, .80, .50); if demon <= 0: col = SILVER # fogo quente na boca, prata no rastro
+	var mz := model.muzzle.global_position; Fx.flash(mz, fire_col, 4.5, 6, .07); Fx.muzzle(mz, fire_col, .22 if w.pellets == 1 else .42)
 	var o := cam.global_position; var fw := -cam.global_basis.z; var base := fw
 	if target: base = (target.center() - o).normalized()
 	var acc := {}; var dir0 := base
 	for i in w.pellets:
 		var s := deg_to_rad(w.spread); var d := (base + cam.global_basis.x * randfn(0, s * .5) + cam.global_basis.y * randfn(0, s * .5)).normalized()
-		var hit := _ray(o + d * .1, d, w.range); Fx.beam(mz, hit.pos, col, .11 if last else .05, .08)
+		var hit := _ray(o + d * .1, d, w.range); Fx.beam(mz, hit.pos, col, .11 if last else .035, .07)
 		if hit.foe: acc[hit.foe] = acc.get(hit.foe, 0) + 1
 		else: Fx.spark(hit.pos, col, .3)
-	if not acc.is_empty(): stats.hits += 1; rites.add(w.gain); energy = minf(energy_max, energy + w.gain * .3)
+	if not acc.is_empty(): stats.hits += 1; energy = minf(energy_max, energy + w.gain * .3)
 	for f: Foe in acc:
 		var crit: bool = randf() < .1 or last; var a: float = Game.weapon_dmg(Game.weapon) * acc[f] * _dmg() * (1.8 if crit else 1.0) * randf_range(.93, 1.07)
 		if w.pellets > 1: a *= clampf(1.35 - f.global_position.distance_to(global_position) * .05, .45, 1.2)
-		f.hit(a, dir0, crit, w.knock * acc[f] / w.pellets); Fx.spark(f.center() - dir0 * f.radius, col, .8)
+		f.hit(a, dir0, crit, w.knock * acc[f] / w.pellets); Fx.flash(f.center() - dir0 * (f.radius + .3), col, 2.5, 3, .09)
 		if last: Fx.ring(f.global_position, col, 3, .35); Fx.flash(f.center(), col, 6, 8, .2); _blast_at(f.global_position, 3, Game.weapon_dmg(Game.weapon) * 1.5 * _dmg(), 1, f)
 
 func _ray(o: Vector3, d: Vector3, r: float) -> Dictionary:
@@ -343,5 +344,5 @@ func _arms(dt: float) -> void:
 	var ph := model.grip_k; var v := VIEW.lerp(VIEW_GRIP, ph); model.rotation = Vector3(-_sway.y * .9 - wall_k * .55, PI - _sway.x * .9, 0); model.position = v + Vector3(cos(bob) * .010, -absf(sin(bob)) * .012, 0) * minf(1, velocity.length() / SPEED) + Vector3(0, -.10, .26) * wall_k
 	var g: Node3D = model.gun; g.rotation = Vector3(PI / 2, 0, 0)
 	if model.straight > 0:
-		var u := maxf(0, model._u("shoot")); var sp := model._u("special"); var r := (.20 * pow(1 - u, 2) if model.acts.has("shoot") else 0.0) + (.5 * smoothstep(.37, .44, sp) * (1 - smoothstep(.44, .9, sp)) if sp >= 0 else 0.0)
+		var u := maxf(0, model._u("shoot")); var r := (.20 * pow(1 - u, 2) if model.acts.has("shoot") else 0.0)
 		var want := (model.global_basis.orthonormalized() * Basis(Vector3.RIGHT, -r)).get_rotation_quaternion(); g.global_basis = Basis(g.global_basis.get_rotation_quaternion().slerp(want, model.straight))
