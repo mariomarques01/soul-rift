@@ -48,13 +48,20 @@ func _ev(h: Hud, id: int, p: Vector2, on: bool) -> void: var e := InputEventScre
 func _drag(h: Hud, id: int, p: Vector2, r: Vector2) -> void: var e := InputEventScreenDrag.new(); e.index = id; e.position = p; e.relative = r; h._input(e)
 ## Dedos na tela: um só dedo mira e atira; tocar e segurar PURIFICAR fazem coisas diferentes.
 func _touch() -> void:
-	Game.opt.autofire = false; var m := Mission.new(); m.fixed_seed = 3; add_child(m); var h := m.hud; var p := m.player; h.touch = true; m.haunt_t = 999; m.scares.calm = 999; await get_tree().create_timer(.5).timeout
+	Game.opt.autofire = false; Game.opt.sens = 1.0; var m := Mission.new(); m.fixed_seed = 3; add_child(m); var h := m.hud; var p := m.player; h.touch = true; m.haunt_t = 999; m.scares.calm = 999; await get_tree().create_timer(.5).timeout
 	var f := h.pos_of("fire"); var y := p.yaw; var am := p.ammo; _ev(h, -7, f, true)
 	for i in 12: _drag(h, -7, f + Vector2(-9 * i, 0), Vector2(-9, 0)); await get_tree().physics_frame
-	ok(p.yaw > y + .2 and p.ammo < am, "botão de tiro mira e atira com o mesmo dedo"); _ev(h, -7, f, false); await get_tree().physics_frame; await get_tree().physics_frame; ok(not p.cmd.fire, "soltar para de atirar")
-	y = p.yaw; f.x = h.size.x - 8; _ev(h, 2, h.pos_of("fire"), true); _drag(h, 2, f, Vector2.ZERO); await get_tree().create_timer(.4).timeout; ok(p.yaw < y - .3, "borda da tela continua girando"); _ev(h, 2, f, false)
+	ok(p.yaw > y + .12 and p.ammo < am, "botão de tiro mira e atira com o mesmo dedo"); _ev(h, -7, f, false); await get_tree().physics_frame; await get_tree().physics_frame; ok(not p.cmd.fire, "soltar para de atirar")
+	y = p.yaw; f.x = h.size.x - 8; _ev(h, 2, h.pos_of("fire"), true); _drag(h, 2, f, Vector2.ZERO); await get_tree().create_timer(.4).timeout; ok(p.yaw < y - .2, "borda da tela continua girando"); _ev(h, 2, f, false)
+	# meia tela arrastada: devagar mira fino, rápido vira perto de 90 a 150 graus
+	var y0 := p.yaw
+	for c in [[90, 45.0, 90.0], [14, 85.0, 150.0]]:
+		p.target = null; var tot := 0.0; h.look_v = 0; var q0 := Vector2(h.size.x * .6, h.size.y * .4); _ev(h, 5, q0, true)
+		for i in c[0]: var b4 := p.yaw; _drag(h, 5, q0, Vector2(-700.0 / c[0], 0)); await get_tree().process_frame; await get_tree().physics_frame; tot += angle_difference(b4, p.yaw)
+		_ev(h, 5, q0, false); print("unit giro em %d quadros: %.0f graus" % [c[0], rad_to_deg(tot)]); ok(rad_to_deg(tot) > c[1] and rad_to_deg(tot) < c[2], "giro da câmera fora da faixa")
+	p.yaw = y0; p.cam_yaw = y0
 	for a in h.B: for b in h.B: if a != b: ok(h.pos_of(a).distance_to(h.pos_of(b)) > (h.rad(a) + h.rad(b)) * 1.05, "botões %s e %s separados" % [a, b])
-	h.haunted = 1; var q := h.pos_of("purify"); var g := m.spawn("observer", p.global_position - p.cam.global_basis.z * Vector3(1, 0, 1) * 4, p.global_position, 0); g.spawn_t = 0; g.tk = 99; g.stun = 99; await get_tree().physics_frame
+	p.snap(m.mansion.center(m.mansion.start), 0); await get_tree().create_timer(.3).timeout; h.haunted = 1; var q := h.pos_of("purify"); var g := m.spawn("observer", p.global_position - p.cam.global_basis.z * Vector3(1, 0, 1) * 2.5, p.global_position, 0); g.spawn_t = 0; g.tk = 99; g.stun = 99; await get_tree().physics_frame
 	_ev(h, 1, q, true); await get_tree().create_timer(.1).timeout; _ev(h, 1, q, false); await get_tree().create_timer(.1).timeout; ok(p.rites.kind == "purify" and p.rites.dome_t <= 0, "toque purifica"); await get_tree().create_timer(1.6).timeout
 	p.energy = 100; h.haunted = 1; _ev(h, 1, q, true); await get_tree().create_timer(.9).timeout; _ev(h, 1, q, false); ok(p.rites.dome_t > 0, "segurar abre o círculo"); await get_tree().create_timer(1.0).timeout
 	p.energy = 100; var z := p.global_position; var d := h.pos_of("dodge"); for i in 2: _ev(h, 4, d, true); await get_tree().create_timer(.06).timeout; _ev(h, 4, d, false); await get_tree().create_timer(.06).timeout

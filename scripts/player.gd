@@ -289,7 +289,7 @@ func _assist(dt: float) -> void:
 	if locked or grip or look_idle < .18 or dodge_t > 0: return
 	var f := target; var k: float = 2.6 * Game.opt.assist
 	if f == null and cmd.fire:
-		var bd := 1.35; k = 5.0 * Game.opt.assist
+		var bd := .55; k = 3.0 * Game.opt.assist
 		for x: Foe in get_tree().get_nodes_in_group("foes"): var q := x.global_position - global_position; var a := absf(angle_difference(yaw, atan2(-q.x, -q.z))); if a < bd and q.length() < 15 and x.spawn_t <= .3 and clear_line(global_position + Vector3.UP * 1.5, x.center()): bd = a; f = x
 	if f:
 		var q := f.center() - cam.global_position; var w := 1 - exp(-dt * k); yaw = lerp_angle(yaw, atan2(-q.x, -q.z), w); pitch = lerpf(pitch, clampf(atan2(q.y, Vector2(q.x, q.z).length()), -.8, .6), w)

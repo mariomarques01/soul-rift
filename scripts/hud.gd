@@ -76,6 +76,7 @@ func release_use() -> void:
 
 const STICK := 96.0       # curso do analógico
 var look_acc := Vector2.ZERO
+var look_v := 0.0
 var aim_id := NONE         # dedo que está mirando no botão de tiro
 var aim_p := Vector2.ZERO
 var dodge_at := -9.0
@@ -118,11 +119,13 @@ func _input(e: InputEvent) -> void:
 ## Gesto lento mira com precisão; gesto rápido vira o corpo.
 func _touch_look(dt: float) -> void:
 	# acabou a tela? encostar na borda continua girando
-	if aim_id != NONE: var ex := smoothstep(size.x - 78, size.x - 14, aim_p.x); if ex > 0: _look(Vector2(ex * 2.3 * dt, 0))
+	if aim_id != NONE: var ex := smoothstep(size.x - 78, size.x - 14, aim_p.x); if ex > 0: _look(Vector2(ex * 1.5 * dt, 0))
 	if look_acc == Vector2.ZERO:
+		look_v = lerpf(look_v, 0, 1 - exp(-dt * 12))
 		if not bot and touch: player.look_idle = player.look_idle + dt if look_id == NONE else 0.0
 		return
-	var v := look_acc.length() / maxf(dt, .008); var g := lerpf(.0031, .0082, smoothstep(120, 2100, v)); _look(Vector2(look_acc.x, look_acc.y * .72) * g); look_acc = Vector2.ZERO
+	# velocidade média do dedo: sem ela, toques que chegam em rajada davam trancos
+	look_v = lerpf(look_v, look_acc.length() / maxf(dt, .008), 1 - exp(-dt * 12)); var g := lerpf(.0016, .0034, smoothstep(250, 2600, look_v)); _look(Vector2(look_acc.x, look_acc.y * .7) * g); look_acc = Vector2.ZERO
 func _look(d: Vector2) -> void:
 	player.look_idle = 0
 	if player.locked or player.dead: return
