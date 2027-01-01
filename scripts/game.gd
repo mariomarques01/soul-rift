@@ -22,6 +22,16 @@ const POWERS := {
 const ENTITIES := {
 	observer = { name = "O Observador", hint = "Fica lento enquanto você olha para ele. Quando some, está atrás de você.", hp = 95.0, color = Color("a96bff") },
 	bride = { name = "A Noiva Amaldiçoada", hint = "Cria cópias falsas: só a verdadeira tem o coração aceso. Saia da frente do grito.", hp = 145.0, color = Color("c4d9ff") },
+	crianca = { name = "A Criança do Vazio", hint = "Ri, some e volta por trás. O toque dela rouba sua energia.", hp = 70.0, color = Color("b06bff") },
+	sem_rosto = { name = "O Sem-Rosto", hint = "Só se move quando você não está olhando. Não desvie os olhos.", hp = 120.0, color = Color("c08bff") },
+	bruxa = { name = "A Bruxa Espectral", hint = "Saia dos círculos verdes: o fogo brota do chão.", hp = 115.0, color = Color("4fe0c0") },
+	ceifador = { name = "O Ceifador", hint = "Quando a foice subir, esquive. Se ele sumir, vire-se.", hp = 150.0, color = Color("a04dff") },
+	carcereiro = { name = "O Carcereiro", hint = "Esquive da corrente, ou será arrastado até ele.", hp = 190.0, color = Color("b45cff") },
+	necromante = { name = "O Necromante", hint = "Os mortos que ele ergue o protegem. Derrube-os primeiro.", hp = 140.0, color = Color("58d8b0") },
+	imitador = { name = "O Imitador", hint = "Tem o seu rosto e a sua pontaria. Ande quando a linha travar.", hp = 125.0, color = Color("d070ff") },
+	rastejante = { name = "O Rastejante", hint = "Seis patas e um salto certeiro. Saia de onde você estava.", hp = 110.0, color = Color("a8e04a") },
+	devorador = { name = "O Devorador", hint = "O vórtice engole balas e puxa você. Ataque quando ele se fechar.", hp = 210.0, color = Color("4a8cff") },
+	infernal = { name = "O Infernal", hint = "Investe em linha reta e deixa o chão em chamas.", hp = 175.0, color = Color("ff6a22") },
 	gravedigger = { name = "O Coveiro", hint = "Quando a pá crava no chão, o peito dele abre. É a sua chance.", hp = 1500.0, color = Color("5dffa0") },
 }
 const UPGRADES := {
@@ -37,8 +47,9 @@ var weapon := "pistol"
 var weapon_lv := { pistol = 1, shotgun = 0 }
 var power_lv := { blink = 1, burst = 1, purify = 1, dome = 1, photo = 1 }
 var up_lv := { vital = 0, core = 0, will = 0 }
-var captured := { observer = 0, bride = 0, gravedigger = 0 }
-var known := { bride = false, gravedigger = false } # resistências já descobertas
+var captured := { observer = 0, bride = 0, crianca = 0, sem_rosto = 0, bruxa = 0, ceifador = 0, carcereiro = 0, necromante = 0, imitador = 0, rastejante = 0, devorador = 0, infernal = 0, gravedigger = 0 }
+var met := { observer = 0, bride = 0, crianca = 0, sem_rosto = 0, bruxa = 0, ceifador = 0, carcereiro = 0, necromante = 0, imitador = 0, rastejante = 0, devorador = 0, infernal = 0 } # missões em que cada um apareceu
+var known := { bride = false, gravedigger = false, sem_rosto = false, carcereiro = false, imitador = false, devorador = false } # resistências já descobertas
 var notes: Array = []
 var threat := 1
 var threat_max := 1
@@ -57,7 +68,7 @@ func _ready() -> void:
 	apply_options()
 
 func snapshot() -> Dictionary:
-	return { v = 2, credits = credits, essence = essence, weapon = weapon, weapon_lv = weapon_lv, power_lv = power_lv, up_lv = up_lv, captured = captured, known = known,
+	return { v = 2, credits = credits, essence = essence, weapon = weapon, weapon_lv = weapon_lv, power_lv = power_lv, up_lv = up_lv, captured = captured, known = known, met = met,
 		notes = notes, threat = threat, threat_max = threat_max, runs = runs, wins = wins, seen_help = seen_help, opt = opt }
 
 func save_game() -> void:

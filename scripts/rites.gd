@@ -8,7 +8,7 @@ const BLOOD := Color("ff2a1c")
 const SIG_R := 2.1
 const T_OK := 3.5          # duração do ritual até virar cinzas
 const T_FAIL := 2.5        # até o pentagrama se quebrar
-const RESIST := { bride = "Pacto de sangue", gravedigger = "Alma enterrada" } # a luz sozinha não basta
+const RESIST := { bride = "Pacto de sangue", gravedigger = "Alma enterrada", sem_rosto = "Sem rosto, sem nome", carcereiro = "Preso ao inferno", imitador = "Alma falsa", devorador = "O vórtice engole a luz" } # a luz sozinha não basta
 var p: Player
 var kind := ""            # purify | miss | photo | snap | trap | lance | salt
 var t := 0.0
@@ -112,7 +112,7 @@ func _bind(dt: float) -> void:
 	if tickfx <= 0:
 		tickfx = .1; Fx.spark(_star(randi() % 5), col, .35, 1.0); Fx.flash(c, col, 2.5 + t * 1.6, 7, .15); if t > 1.4: Fx.kick(.10 + .07 * t); Fx.spark(c + Vector3(randf_range(-.4, .4), randf_range(-.9, .9), randf_range(-.4, .4)), col, .5, .7)
 		if t < 1.5 and not boss and "body" in foe and fmod(t, .2) < .1: Fx.afterimage(foe.get("body"), col, .5)
-	if t - dt < 1.35 and t >= 1.35: Sfx.at(["scream", "roar"][int(foe.id != "bride")], c, 1.1, .9)
+	if t - dt < 1.35 and t >= 1.35: Sfx.at("scream" if foe.id in ["bride", "crianca", "bruxa", "sem_rosto"] else "roar", c, 1.1, .9)
 	if broke and t >= T_FAIL: _break()
 	elif not broke and t >= T_OK: _ashes()
 func _ashes() -> void:
@@ -122,7 +122,7 @@ func _ashes() -> void:
 func _break() -> void:
 	var f := foe; var c := f.center(); var first: bool = not Game.known.get(f.id, false); Game.known[f.id] = true; Game.save_game()
 	for i in 5: Fx.beam(_star(i), _star(i) + Vector3(randf_range(-1.5, 1.5), randf_range(1, 2.6), randf_range(-1.5, 1.5)), BLOOD, .07, .5); Fx.spark(_star(i), BLOOD, 1.1, .6)
-	Fx.ring(center, BLOOD, 8, .6, 2.2); Fx.ring(center, Color(1, .5, .35), 4, .4, 1.6); Fx.flash(c, BLOOD, 15, 15, .7); Fx.kick(1); Fx.stop(.1); Fx.debris(f, 1.0); Sfx.cut("exorcism_1"); Sfx.cut("exorcism_2"); Sfx.play("glass", 1); Sfx.play("push", 1); Sfx.at("laugh" if f.id == "bride" else "roar", c, 1.3, .8)
+	Fx.ring(center, BLOOD, 8, .6, 2.2); Fx.ring(center, Color(1, .5, .35), 4, .4, 1.6); Fx.flash(c, BLOOD, 15, 15, .7); Fx.kick(1); Fx.stop(.1); Fx.debris(f, 1.0); Sfx.cut("exorcism_1"); Sfx.cut("exorcism_2"); Sfx.play("glass", 1); Sfx.play("push", 1); Sfx.at("laugh" if f.id in ["bride", "imitador", "sem_rosto"] else "roar", c, 1.3, .8)
 	f.rite = ""; f.global_position.y = f.home.y; f.go("recover"); f.stun = 1.0; f.tk = maxf(f.tk, 6); if f.mat: f.mat.set_shader_parameter("add_col", Vector3.ZERO)
 	var d := p.global_position - f.global_position; d.y = 0; p.knock = d.normalized() * 9; p.cam_kick = .2; p.dip = .4; p.hurt_fx = .6; p.iframe = .8; p.model.shot("thrown"); p.mission.hud.glitch = .5; p.mission.hud.sub[2] = 0.0
 	p.cds.purify = 4; p.cds.photo = 0; p.energy = maxf(p.energy, Game.POWERS.photo.cost); p.mission.hud.title("A PURIFICAÇÃO FALHOU", "%s: %s. Prenda com o FLASH." % [Game.ENTITIES[f.id].name, RESIST[f.id]] if first else RESIST[f.id] + ". Use o FLASH."); _clear(.25)

@@ -19,7 +19,7 @@ func _physics_process(dt: float) -> void:
 	if m.over: return
 	t += dt; var c: Dictionary = p.cmd; for k in c: c[k] = Vector2.ZERO if k == "move" else false
 	if mode in ["full", "close"] and not "--mortal" in OS.get_cmdline_user_args(): p.hp = maxf(p.hp, 40)
-	if t > 900: printerr("TRAVOU seed %d fase %s sala %s selos %d pos %s alvo %s luta %s vivos %d" % [sd, m.stage, m.room, m.broken, p.global_position, m.cur.get("text", ""), m.fighting, m.wave_alive]); get_tree().quit(1)
+	if t > 420: printerr("TRAVOU seed %d fase %s sala %s selos %d pos %s alvo %s luta %s vivos %d portas %s mod %s seres %s troca %s" % [sd, m.stage, m.room, m.broken, p.global_position, m.cur.get("text", ""), m.fighting, m.wave_alive, m.inter.map(func(i): return [i.text, i.pos]), m.mod, get_tree().get_nodes_in_group("foes").map(func(f): return [f.id, f.state, f.hp, f.weak, f.real, f.spawn_t, f.rite, f.global_position]), [m.switching, p.dead, p.locked, p.rites.kind]]); get_tree().quit(1)
 	if p.dead or m.switching: return
 	if p.grip: c.free = fmod(t, .16) < .08; c.purify = fmod(t, 3) < .1; return
 	var fs := get_tree().get_nodes_in_group("foes")
@@ -36,7 +36,7 @@ func _next() -> Dictionary:
 	for o in order:
 		var b := {}; var bd := 1e9
 		for i in m.inter:
-			if i.text != o or (o == "ABRIR O CEMITÉRIO" and m.broken < 3) or (m.stage == "grave" and i.pos.x < 200): continue
+			if i.text != o or (o == "ABRIR O CEMITÉRIO" and m.broken < 3) or (m.stage == "grave" and i.pos.x < 200) or (m.stage == "rift" and i.pos.z < 300): continue
 			var d: float = i.pos.distance_to(p.global_position); if d < bd: bd = d; b = i
 		if b: return b
 	return {}

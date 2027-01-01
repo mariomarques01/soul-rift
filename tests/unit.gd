@@ -15,6 +15,7 @@ func _save() -> void:
 	Game.credits = 321; Game.power_lv.blink = 3; Game.notes = [1.0, 4.0]; Game.opt.sens = 1.7; var d = JSON.parse_string(JSON.stringify(Game.snapshot())); Game.credits = 0; Game.power_lv.blink = 0; Game.opt.sens = 1.0; Game.restore(d)
 	ok(Game.credits == 321 and Game.power_lv.blink == 3 and is_equal_approx(Game.opt.sens, 1.7), "salvar e carregar")
 	Game.restore({ credits = "x", weapon = "bazuca", weapon_lv = [], threat = 99.0, opt = { sens = null } }); ok(Game.credits == 321 and Game.weapon == "pistol" and Game.threat == Game.threat_max, "save corrompido não quebra")
+	Game.restore(JSON.parse_string("{\"v\":2,\"captured\":{\"observer\":3},\"known\":{\"bride\":true}}")); ok(Game.captured.observer == 3 and Game.captured.infernal == 0 and Game.known.bride and not Game.known.imitador and Game.captured.size() == Game.ENTITIES.size(), "save antigo ganha os fantasmas novos"); Game.captured.observer = 0; Game.known.bride = false
 	Game.restore(JSON.parse_string("{\"notes\":[2]}")); ok(2 in Game.notes, "registro lido não se repete após carregar")
 func _economy() -> void:
 	Game.credits = 249; ok(not Game.buy_weapon("shotgun"), "sem crédito não compra"); Game.credits = 250; ok(Game.buy_weapon("shotgun") and Game.credits == 0 and Game.weapon_lv.shotgun == 1, "compra"); Game.power_lv.burst = 0; Game.essence = 999; ok(not Game.buy_power("burst"), "poder selado não melhora")

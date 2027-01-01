@@ -116,7 +116,8 @@ func _writhe() -> void:
 func _unline() -> void: if line: line.queue_free(); line = null
 
 func _death_anim(c: bool) -> void:
-	_unline(); var t := create_tween().set_parallel()
+	_unline(); if c and "body" in self: freeze(false)
+	var t := create_tween().set_parallel()
 	if photo: # achatada, encolhe e voa para dentro da câmera
 		var cm := get_viewport().get_camera_3d(); if cm: t.tween_property(self, "global_position", cm.global_position - cm.global_basis.z * .6 - cm.global_basis.x * .22 - Vector3.UP * .25, .42).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 		t.tween_property(self, "scale", Vector3(.05, .05, .004), .42).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD); t.chain().tween_callback(queue_free); return
@@ -167,7 +168,7 @@ func _physics_process(dt: float) -> void:
 func _ambient(dt: float) -> void:
 	bound_t = maxf(0, bound_t - dt); voice_t -= dt; tk -= dt
 	if (can_capture or not real) and (bound_t > 0 or hover > .01): hover = move_toward(hover, .85 if bound_t > 0 else 0.0, dt * 2.2); position.y = home.y + hover
-	if voice_t <= 0 and real and can_capture: voice_t = randf_range(4.5, 9); Sfx.at((["growl", "breath", "whisper"] if id == "observer" else ["cry", "whisper", "laugh"]).pick_random(), center(), .9, .9 if id == "observer" else 1.0)
+	if voice_t <= 0 and real and can_capture: voice_t = randf_range(4.5, 9); Sfx.at(voices().pick_random(), center(), .9, .9 if id != "bride" else 1.0)
 	if burn > 0:
 		burn -= dt; burn_n -= dt
 		if burn_n <= 0: burn_n = .5; Fx.spark(center() + Vector3(randf_range(-.3, .3), randf_range(-.6, .6), 0), Color(1, .5, .15), .7, 1.2); Fx.flash(center(), Color(1, .5, .2), 2.5, 5, .3); hit(6.0 + hp_max * .02, Vector3.ZERO)
@@ -175,11 +176,11 @@ func _ambient(dt: float) -> void:
 
 ## Telecinese: estende a mão (aviso), agarra o caçador à distância e o mantém no ar, ou o arremessa.
 func _telekinesis(dt: float) -> bool:
-	if not real or not can_capture or mission == null: return false
+	if not real or not can_capture or mission == null or tks().is_empty(): return false
 	var d := to_player(); var L := d.length()
 	if state in ["idle", "stalk"] and tk <= 0 and L > 2.6 and L < 11 and player.grip.is_empty() and not player.locked and not player.rites.busy():
 		if not player.clear_line(global_position + Vector3.UP * 1.7, player.global_position + Vector3.UP * 1.6): return false
-		tk = randf_range(11, 17) / speed_k; tk_kind = ["push", "lift", "choke"].pick_random() if id == "observer" else ["push", "lift", "lift", "choke"].pick_random(); go("seize"); Sfx.at("charge", global_position, 1.3, .8); mission.on_seize(self, tk_kind); if line == null: line = Tether.new(); add_child(line)
+		tk = randf_range(11, 17) / speed_k; tk_kind = tks().pick_random(); go("seize"); Sfx.at("charge", global_position, 1.3, .8); mission.on_seize(self, tk_kind); if line == null: line = Tether.new(); add_child(line)
 	if state == "seize":
 		face(d, dt, 9); tk_pose("seize"); var k := clampf(st / .95, 0, 1); var a := hand(); var b: Vector3 = player.global_position + Vector3.UP * 1.25
 		line.link(a, a.lerp(b, k), tint.lerp(Color(1, .2, .3), k * .6), 3, .16 + .1 * k, .016 + .014 * k, false, dt)
@@ -198,6 +199,9 @@ func _telekinesis(dt: float) -> bool:
 		return true
 	if line: _unline()
 	return false
+func tks() -> Array: return ["push", "lift", "choke"] if id == "observer" else ["push", "lift", "lift", "choke"]
+func voices() -> Array: return ["growl", "breath", "whisper"] if id == "observer" else ["cry", "whisper", "laugh"]
+static func create(k: String) -> Foe: return Observer.new() if k == "observer" else Bride.new() if k == "bride" else Wraith.make(k)
 func hand() -> Vector3: return center() + global_basis.z * .7 + Vector3.UP * .25
 func tk_pose(_s: String) -> void: pass
 

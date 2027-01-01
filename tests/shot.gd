@@ -7,13 +7,20 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args(); Game.persist = false; var out: String = a[1]; var k: String = a[0]
 	get_window().size = Vector2i(1560, 720)
 	if k.begins_with("hub"):
-		Game.captured = { observer = 2, bride = 1, gravedigger = 1 }; Game.power_lv.blink = 2; Game.credits = 640; Game.essence = 48; Game.threat_max = 3
+		Game.captured.merge({ observer = 2, bride = 1, gravedigger = 1, ceifador = 1, crianca = 2, infernal = 1 }, true); Game.power_lv.blink = 2; Game.credits = 640; Game.essence = 48; Game.threat_max = 3
 		var h := Hub.new(); add_child(h); await _w(1.5); if k != "hub": h.show_tab(k.trim_prefix("hub_"))
 		await _w(2.5); _save(out); return
 	Game.runs = 1
 	if k == "salt": Game.weapon_lv.shotgun = 1; Game.weapon = "shotgun"
 	m = Mission.new(); m.fixed_seed = 11; add_child(m); m.hud.bot = true; m.hud.touch = true; m.player.god = true; m.scares.calm = 999; var so: int = Game.opt.scares; Game.opt.scares = so; await _w(1.0)
 	var p := m.player
+	if k.begins_with("w_"): # w_<id>[_vez]: cada fantasma atacando de verdade
+		var q := k.trim_prefix("w_").rsplit("-", true, 1); var rk: Vector2i = m.mansion.seals[1]; var c := m.mansion.center(rk); p.snap(c + Vector3(.5, 0, 4), 0); await _w(.5); Game.opt.autofire = false; m.haunt_t = 999; seed(5)
+		if q.size() > 1 and q[1] == "face": m.scares._slam_face(q[0]); await _w(.3); _save(out); return
+		var ex: bool = q.size() > 1 and q[1] == "ash"; if ex: p.snap(m.mansion.center(m.mansion.seals[0]) + Vector3(0, 0, 4), 0); c = m.mansion.center(m.mansion.seals[0])
+		var f := m.spawn(q[0], c + Vector3(-.3, 0, -.6), c, 5); m.hud.toasts.clear(); f.tk = 99; f.cool = 1.0
+		if ex: f.stun = 99; await _w(1.1); var z: Vector3 = f.center() - p.cam.global_position; p.yaw = atan2(-z.x, -z.z); p.pitch = atan2(z.y, Vector2(z.x, z.z).length()); f.weak = true; f.weak_t = 9; f.can_capture = true; await _w(.1); p.rites.purify(); await _w(3.0); _save(out); return
+		await _w(float(q[1]) if q.size() > 1 else 2.2); _save(out); return
 	match k:
 		"start": await _w(4)
 		"room": p.snap(m.mansion.center(m.mansion.seals[0]) + Vector3(0.6, 0, 4.2), .05); await _w(2.5)

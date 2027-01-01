@@ -26,7 +26,8 @@ var rift_root: Node3D
 var grave_root: Node3D
 var floaters := []
 var loot := { credits = 0, essence = 0 }
-var caps := { observer = 0, bride = 0, gravedigger = 0 }
+var caps := {}
+var roster: Array = []     # quem assombra esta mansão
 var unlocked: Array = []
 var broken := 0
 var objective := ""
@@ -67,6 +68,8 @@ func _ready() -> void:
 	first_run = Game.runs == 0
 	we = WorldEnvironment.new(); add_child(we); for k in ["mansion", "rift", "grave"]: envs[k] = Mats.environment(k)
 	we.environment = envs.mansion; Fx.attach(self)
+	for k in Game.captured: caps[k] = 0
+	var rng := RandomNumberGenerator.new(); rng.seed = fixed_seed if fixed_seed else randi(); _cast_roster(rng)
 	mansion = Mansion.new(); add_child(mansion); mansion.generate(fixed_seed if fixed_seed else randi())
 	player = Player.new(); player.mission = self; add_child(player); player.snap(mansion.center(mansion.start) + Vector3(0, 0, 3.6), 0); player.died.connect(_on_dead); player.event.connect(_on_event)
 	hud = Hud.new(); hud.player = player; hud.mission = self; var cl := CanvasLayer.new(); add_child(cl); cl.add_child(hud)
@@ -118,10 +121,10 @@ func _goal() -> void:
 
 # ---- selos e combate
 func _break_seal(k: Vector2i, s: Node3D, l: OmniLight3D) -> void:
-	s.remove_meta("crystal"); mansion.lock(k, true); Sfx.play("lock"); Sfx.play("door_slam", .9); Fx.kick(.4); hud.toast("As portas se fecharam.", Game.COL.rift); var c := mansion.center(k); var gs := [["observer"], ["observer", "bride"], ["observer", "observer", "bride"]] # por ordem de selo
+	s.remove_meta("crystal"); mansion.lock(k, true); Sfx.play("lock"); Sfx.play("door_slam", .9); Fx.kick(.4); hud.toast("As portas se fecharam.", Game.COL.rift); var c := mansion.center(k); var gs := [[roster[0]], [roster[1], roster[2]], [roster[0], roster[2], roster[3]]] # por ordem de selo
 	var g: Array = gs[broken].duplicate()
-	if broken == 0 and not first_run: g.append("observer")
-	if Game.threat >= 3: g.append("bride" if broken == 2 else "observer")
+	if broken == 0 and not first_run: g.append(roster[1])
+	if Game.threat >= 3: g.append(roster[3])
 	for r in mansion.rooms[k].lights: r.light_color = Game.COL.evil
 	start_wave(g, c, 5.0, func():
 		broken += 1; mansion.lock(k, false); mansion.rooms[k].role = "done"; l.light_color = Game.COL.tech; Sfx.play("burst", .8); Sfx.play("reward", .7); Fx.ring(c, Game.COL.tech, 6, .8, 1.6); Fx.spark(c + Vector3.UP * 1.4, Game.COL.evil, 1.8); s.get_child(2).queue_free()
@@ -135,7 +138,7 @@ func start_wave(types: Array, c: Vector3, r: float, done: Callable) -> void:
 	fighting = true; wave = types.duplicate(); wave_done = done; wave_alive = 0; wave_t = .6; set_meta("wc", c); set_meta("wr", r); Sfx.music("loop_mansion" if stage == "mansion" else "loop_rift", .85); _goal()
 
 func spawn(type: String, pos: Vector3, home: Vector3, r: float) -> Foe:
-	var f: Foe = Observer.new() if type == "observer" else Bride.new(); add_child(f); f.setup(self, player, pos); f.home = home; f.bounds = r; f.speed_k = (.68 if mod == "shatter" else 1.2 if mod == "echo" else 1.0) * (1.0 + .05 * (Game.threat - 1)); f.gone.connect(_foe_gone); Fx.ring(pos, f.tint, 2.2, .7); Sfx.at("portal", pos, .5, 1.6)
+	var f := Foe.create(type); add_child(f); f.setup(self, player, pos); f.home = home; f.bounds = r; f.speed_k = (.68 if mod == "shatter" else 1.2 if mod == "echo" else 1.0) * (1.0 + .05 * (Game.threat - 1)); f.gone.connect(_foe_gone); Fx.ring(pos, f.tint, 2.2, .7); Sfx.at("portal", pos, .5, 1.6)
 	if not tips.has(type): tips[type] = true; hud.toast("%s. %s" % [Game.ENTITIES[type].name, Game.ENTITIES[type].hint], f.tint, 5.0)
 	return f
 
@@ -145,13 +148,19 @@ func _foe_gone(f: Foe, cap: bool) -> void:
 	var k := Game.threat_loot() * (1.3 if stage == "rift" else 1.0)
 	if cap:
 		player.stats.caps += 1; caps[f.id] += 1; gain(int(8 * k), int(6 * k), f.center()); player.energy = player.energy_max; player.add_corruption(-8)
-		for p in Game.POWERS:
-			if Game.POWERS[p].from == f.id and Game.captured[f.id] == 0 and caps[f.id] == 1 and Game.power_lv[p] < Game.MAX_LV: Game.power_lv[p] += 1; unlocked.append(p); hud.unlock(p); Sfx.play("burst", .6); player.cds[p] = 0
-	elif f.photo: player.stats.kills += 1; player.heal(14); player.rites.add(20); gain(int(12 * k), int(5 * k), f.center()); Fx.number(f.center() + Vector3.UP * .8, "PRESA NA FOTO" if f.id == "bride" else "PRESO NA FOTO", Color(.86, .93, 1), 1.2)
+		_absorb(f)
+	elif f.photo: player.stats.caps += 1; caps[f.id] += 1; _absorb(f); player.heal(14); player.rites.add(20); gain(int(12 * k), int(5 * k), f.center()); Fx.number(f.center() + Vector3.UP * .8, "PRESA NA FOTO" if f.id in ["bride", "crianca", "bruxa"] else "PRESO NA FOTO", Color(.86, .93, 1), 1.2)
 	elif f.pure: player.stats.kills += 1; player.heal(14); player.add_corruption(-12); player.rites.add(20); gain(int(10 * k), int(4 * k), f.center()); Fx.number(f.center() + Vector3.UP * .8, "PURIFICADO", Rites.GOLD, 1.2)
 	elif f.id != "gravedigger":
 		player.rites.add(12)
 		player.stats.kills += 1; for i in (1 if f.id == "minion" else 3): drop(f.center(), "hp" if i == 0 else "cr", 9 if i == 0 else int(8 * k))
+
+## A primeira espécie capturada fortalece um poder, a segunda fortalece outro.
+func _absorb(f: Foe) -> void:
+	if f.id == "gravedigger" or caps[f.id] != 1 or Game.captured[f.id] > 0: return
+	var n := 0; for k in caps: if k != "gravedigger" and caps[k] + Game.captured[k] > 0: n += 1
+	for q in [["blink", 1], ["burst", 2]]:
+		if n == q[1] and Game.power_lv[q[0]] < Game.MAX_LV: Game.power_lv[q[0]] += 1; unlocked.append(q[0]); hud.unlock(q[0]); Sfx.play("burst", .6); player.cds[q[0]] = 0; return
 
 func on_seize(_f: Foe, k: String) -> void:
 	hud.warn_from(_f)
@@ -172,6 +181,22 @@ func hud_glitch(t: float) -> void: hud.glitch = t
 func spawn_minion(p: Vector3) -> void:
 	if get_tree().get_nodes_in_group("foes").size() > 7: return
 	var m := Minion.new(); add_child(m); m.setup(self, player, _in_arena(p)); m.home = GRAVE_AT; m.bounds = 17; m.gone.connect(_foe_gone); Fx.ring(m.position, Game.COL.soul, 1.6, .8)
+## Morto erguido pelo Necromante, preso à mesma sala.
+func raise_dead(p: Vector3, home: Vector3, r: float) -> Foe:
+	if get_tree().get_nodes_in_group("foes").size() > 6: return null
+	var m := Minion.new(); add_child(m); var o := p - home; o.y = 0; m.setup(self, player, home + (o.limit_length(r - .5) if r > 0 else o)); m.home = home; m.bounds = r; m.gone.connect(_foe_gone); Fx.ring(m.position, Game.COL.soul, 1.6, .8); return m
+## Quatro entidades por missão, começando pelas que o jogador ainda não viu. Uma resiste à luz, no máximo duas.
+func _cast_roster(rng: RandomNumberGenerator) -> void:
+	var all: Array = Game.met.keys(); var w := {}; for k in all: w[k] = Game.met[k] + rng.randf() * .9 + (.5 if k in ["observer", "bride"] else 0.0)
+	all.sort_custom(func(a, b): return w[a] < w[b]); var hard := 0
+	for k in all:
+		if roster.size() == 4: break
+		if Rites.RESIST.has(k):
+			if hard == 2: continue
+			hard += 1
+		roster.append(k)
+	roster.sort_custom(func(a, b): return Game.ENTITIES[a].hp < Game.ENTITIES[b].hp); SpectreModel.keep(roster); 
+	for k in roster: Game.met[k] += 1; if Wraith.T.has(k): Wraith.model(k).free() # carrega agora, atrás do escurecimento
 func _in_arena(p: Vector3) -> Vector3: var o := p - GRAVE_AT; o.y = 0; return GRAVE_AT + o.limit_length(16)
 
 # ---- objetos da missão
@@ -230,7 +255,7 @@ func _enter_rift(m: String, at := Vector3.INF, p: Node3D = null) -> void:
 	rift_root = Node3D.new(); rift_root.position = RIFT_AT; add_child(rift_root); floaters = Arenas.rift(rift_root).floaters
 	_switch("rift", RIFT_AT + Vector3(0, 0, 8), 0, func():
 		mod = m; player.dmg_k = 1.4 if m == "hunger" else 1.0; player.cd_k = 2.0 if m == "shatter" else 1.0; player.dodge_k = 1.45 if m == "echo" else 1.0; hud.title("DIMENSÃO DO CAOS", MODS[m][0]); Sfx.music("loop_rift")
-		start_wave(["observer", "observer", "bride"], RIFT_AT, 12, func(): start_wave(["bride", "observer", "bride", "observer"], RIFT_AT, 12, _rift_heart)), at, Game.COL.rift, p)
+		start_wave([roster[1], roster[0], roster[2]], RIFT_AT, 12, func(): start_wave([roster[3], roster[0], roster[2], roster[1]], RIFT_AT, 12, _rift_heart)), at, Game.COL.rift, p)
 
 func _rift_heart() -> void:
 	Sfx.music("loop_rift"); var n := Node3D.new(); n.position = RIFT_AT + Vector3(0, 1.3, 0); add_child(n); Mats.sphere(.35, Mats.glow(Game.COL.rift, 3), Vector3.ZERO, n); Mats.omni(Game.COL.rift, 4, 9, Vector3.ZERO, n); Fx.ring(RIFT_AT, Game.COL.rift, 9, 1, 2); Sfx.play("reward"); _goal()
@@ -277,7 +302,7 @@ func _on_event(e: String) -> void:
 # ---- projéteis, ondas e itens
 func orb(pos: Vector3, dir: Vector3, d: float, c: Color, sp := 6.0, homing := true) -> void:
 	if orbs.size() > 28: return
-	var n := Mats.sphere(.17, Mats.glow(c, 2.6), pos, self); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; orbs.append({ node = n, v = dir.normalized() * sp, d = d, t = 4.0, h = homing, c = c })
+	var n := Mats.sphere(.095, Mats.glow(c, 1.7), pos, self); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; orbs.append({ node = n, v = dir.normalized() * sp, d = d, t = 4.0, h = homing, c = c })
 func cut_orbs(c: Vector3, r: float) -> void:
 	for o in orbs: if o.node.global_position.distance_to(c) < r: o.t = 0; player.energy = minf(player.energy_max, player.energy + 4)
 func shockwave(c: Vector3, r: float, d: float, sp: float) -> void:
@@ -365,7 +390,7 @@ func _rooms() -> void:
 	if new:
 		hud.place(mansion.rooms[k].name); if k == mansion.boss and broken < 3: later(1, func(): hud.toast("O portão está preso por %d selos." % (3 - broken)))
 		if k == ambush and broken > 0: # emboscada: uma só entidade, sem trancar
-			ambush = Vector2i(-1, -1); Sfx.play("creak", .8); later(1.1, func(): if not fighting and stage == "mansion": spawn("observer", mansion.center(k) + Vector3(0, 0, -3), mansion.center(k), 9))
+			ambush = Vector2i(-1, -1); Sfx.play("creak", .8); later(1.1, func(): if not fighting and stage == "mansion": spawn(roster[0], mansion.center(k) + Vector3(0, 0, -3), mansion.center(k), 9))
 
 func _drift(dt: float) -> void:
 	for f in floaters: if is_instance_valid(f): f.rotation += Vector3(.05, .08, .03) * dt; f.position.y += sin(time * .5 + f.position.x) * dt * .3

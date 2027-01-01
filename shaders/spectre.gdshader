@@ -23,6 +23,8 @@ uniform float use_tex = 0.0;
 uniform float weave = 0.0;
 uniform sampler2D lace_tex : filter_linear_mipmap_anisotropic, repeat_enable; // RG relevo, B tom, A recorte
 uniform float stain = 0.0;
+uniform float atlas = 0.0; // modelo com textura própria: UV2 < 0 é cor lisa, perto de -0.5 é luz
+uniform float lit = 0.0;   // partes vivas da textura brilham no escuro
 varying vec3 lp;
 varying float cloth;
 varying float hair;
@@ -56,7 +58,8 @@ void fragment(){
 		float c = UV.x * 26.0, id = floor(c), f = abs(fract(c) - 0.5) * 2.0, h = h31(vec3(id, 3.1, 7.7)), e = abs(fract(UV.x) - 0.5) * 2.0;
 		if (UV.y > 0.50 + 0.50 * h || UV.y < 0.16 * h31(vec3(id, 9.0, 1.3)) || f > mix(1.15, 0.45, UV.y) || e > 1.02 - 0.5 * UV.y * h) discard;
 		base *= 0.62 + 0.75 * h; rg = 0.46; sp = 0.35; n = normalize(n + 0.35 * (h - 0.5) * normalize(cross(n, VIEW) + 1e-4)); NORMAL = n;
-	} else if (use_tex > 0.5) {
+	} else if (atlas > 0.5) { if (UV2.x >= 0.0) base *= texture(skin_tex, UV2).rgb; rg = 0.62; sp = 0.35; }
+	else if (use_tex > 0.5) {
 		if (UV2.x >= 0.0) { vec4 tx = texture(skin_tex, UV2); base *= tx.rgb; rg = tx.a; sp = 0.42; skinf = step(0.2, tx.a); n = bent(n, VERTEX, UV2, texture(skin_n, UV2).rgb, 1.0); NORMAL = n; }
 		else if (UV2.x < -1.0 && weave > 0.0) { vec3 m = texture(fabric_n, UV2).rgb; base *= 0.80 + 0.40 * m.x; n = bent(n, VERTEX, UV2, m, weave); NORMAL = n; }
 	}
@@ -74,5 +77,6 @@ void fragment(){
 	BACKLIGHT = base * cloth * 0.5 + vec3(0.16, 0.035, 0.02) * skinf;
 	vec3 em = rc * fr * rim * (0.55 + 0.45 * noise(lp * 5.0 - vec3(0.0, TIME * 1.4, 0.0))) + rc * rim * 0.5 * (1.0 - mistf) + rc * 0.10 * weak;
 	em += rc * 3.0 * smoothstep(dissolve + 0.10, dissolve, d) * step(0.001, dissolve);
+	if (atlas > 0.5) { float mx = max(base.r, max(base.g, base.b)), mn = min(base.r, min(base.g, base.b)); em += base * smoothstep(0.10, 0.55, mx - mn) * lit * (0.85 + 0.15 * sin(TIME * 3.0 + lp.y * 4.0)); if (UV2.x > -0.7 && UV2.x < 0.0) em += COLOR.rgb * 3.0; }
 	EMISSION = em + vec3(1.0) * flash * 0.55 + add_col;
 }

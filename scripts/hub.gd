@@ -16,6 +16,8 @@ var cells: Array = []
 var guns: Node3D
 var result := {}
 const VIEW := { mission = [Vector3(-1.1, 1.75, 4.5), Vector3(-1.75, 1.25, 0)], arsenal = [Vector3(-.8, 1.7, 2.9), Vector3(-1.05, 1.25, 0)], powers = [Vector3(-1.0, 1.9, 3.1), Vector3(-1.3, 1.3, 0)], cells = [Vector3(.2, 1.9, 1.7), Vector3(.3, 1.55, -5)], options = [Vector3(-1.5, 2.3, 6), Vector3(-1.8, 1.2, 0)] }
+var scroll: ScrollContainer
+var shown := ""
 var cp: Vector3 = VIEW.mission[0]
 var ct: Vector3 = VIEW.mission[1]
 
@@ -26,7 +28,8 @@ func _ready() -> void:
 	var k := SpotLight3D.new(); k.light_color = Color(.85, .93, 1); k.light_energy = 6; k.spot_range = 11; k.spot_angle = 27; k.position = Vector3(1.6, 5, 3.4); add_child(k); k.look_at(Vector3(0, .9, 0)); k.shadow_enabled = Game.opt.quality > 0; Mats.omni(Game.COL.tech, 1.9, 6, Vector3(-2.2, 1.6, 1), self); Mats.omni(Color(1, .5, .25), 1.5, 7, Vector3(4.8, 3, -3), self)
 	hero = HunterModel.new(); hero.position.y = .16; hero.rotation.y = -.22; add_child(hero)
 	var i := 0
-	for id in ["observer", "bride", "gravedigger"]: _cell(id, Vector3(-2.3 + i * 2.5, 0, -5.4)); i += 1
+	var show: Array = Game.captured.keys().filter(func(k): return Game.captured[k] > 0 and k != "gravedigger"); show.reverse(); show = (show + ["observer", "bride"].filter(func(k): return not k in show)).slice(0, 2); show.append("gravedigger"); SpectreModel.keep(show)
+	for id in show: _cell(id, Vector3(-2.3 + i * 2.5, 0, -5.4)); i += 1
 	Mats.prop("crates_stacked", self, Vector3(5.6, 0, -1.4), -.5, 1, false, Color(.5, .55, .65)); Mats.prop("table_medium_long", self, Vector3(4.3, 0, -.2), -.9, 1.3, false, Color(.4, .42, .5)); Mats.prop("shelf_A_big", self, Vector3(-7, 1.7, -2), PI / 2, 1.8, false, Color(.4, .42, .5)); var g := Guns.make("shotgun"); g.position = Vector3(4.2, 1.42, 0); g.rotation = Vector3(0, .6, PI / 2); add_child(g)
 	cam = Camera3D.new(); cam.fov = 48; add_child(cam); cam.current = true; cam.position = cp; cam.look_at(ct); _ui(); Sfx.music("loop_bunker"); show_tab("mission"); if result: _results()
 	create_tween().tween_callback(func(): hero.shot("cast", 1.0)).set_delay(.8)
@@ -38,7 +41,7 @@ func _cell(id: String, p: Vector3) -> void:
 	if not has: return
 	Mats.omni(c, 2.0, 4.5, p + Vector3(0, 1.6, .9), self); var f: Node3D
 	if id == "gravedigger": f = Gravedigger.make_shovel(); f.rotation.x = .12; f.scale = Vector3.ONE * .95
-	else: f = Observer.new() if id == "observer" else Bride.new(); f.set_physics_process(false); f.scale = Vector3.ONE * .95
+	else: f = Foe.create(id); f.set_physics_process(false); f.scale = Vector3.ONE * .95
 	f.position = p + Vector3(0, .75 if id == "gravedigger" else .5, 0); add_child(f); cells.append([f, p, randf() * 6])
 
 func _ui() -> void:
@@ -47,7 +50,15 @@ func _ui() -> void:
 	ui.add_child(mg); var v := Ui.col(16); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; mg.add_child(v); var top := Ui.row(26); v.add_child(top); top.add_child(Ui.label("SOUL RIFT", 42, Color.WHITE, true)); top.add_child(Ui.grow()); money = Ui.label("", 26, Game.COL.gold); ess = Ui.label("", 26, Game.COL.soul); top.add_child(money); top.add_child(ess)
 	var h := Ui.row(18); h.size_flags_vertical = Control.SIZE_EXPAND_FILL; h.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(h); var n := Ui.col(8); n.custom_minimum_size.x = 176; h.add_child(n)
 	for x in TABS: var b := Ui.button(x[1], show_tab.bind(x[0]), Game.COL.tech, 23); b.custom_minimum_size.y = 62; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; n.add_child(b); nav[x[0]] = b
-	var wrap := Ui.col(0); wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(wrap); var p := Ui.panel(); wrap.add_child(p); body = Ui.col(10); body.custom_minimum_size.x = 470; p.add_child(body); h.add_child(Ui.grow())
+	var wrap := Ui.col(0); wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(wrap); var p := Ui.panel(); wrap.add_child(p); body = Ui.col(10); body.custom_minimum_size.x = 470; scroll = ScrollContainer.new(); scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; scroll.scroll_deadzone = 14; p.add_child(scroll); scroll.add_child(body); body.minimum_size_changed.connect(_fit); get_viewport().size_changed.connect(_fit); h.add_child(Ui.grow())
+
+## O painel acompanha o conteúdo até o fim da tela; daí em diante, rola com o dedo.
+func _fit() -> void:
+	scroll.custom_minimum_size = Vector2(0, minf(body.get_combined_minimum_size().y, get_viewport().get_visible_rect().size.y - 148))
+func _pass(n: Node) -> void:
+	for c in n.get_children():
+		if c is Control and not c is Slider and c.mouse_filter == Control.MOUSE_FILTER_STOP: c.mouse_filter = Control.MOUSE_FILTER_PASS
+		_pass(c)
 
 func show_tab(k: String) -> void:
 	tab = k; money.text = "%d créditos" % Game.credits; ess.text = "%d essência" % Game.essence
@@ -59,6 +70,8 @@ func show_tab(k: String) -> void:
 		"powers": _powers()
 		"cells": _cells()
 		"options": body.custom_minimum_size.x = 470; body.add_child(Ui.label("AJUSTES", 30, Color.WHITE, true)); body.add_child(Ui.options())
+	if k != shown: shown = k; scroll.scroll_vertical = 0
+	_pass(body); _fit.call_deferred()
 
 func _mission() -> void:
 	body.add_child(Ui.label("MANSÃO VESPER", 32, Color.WHITE, true)); body.add_child(Ui.para("Sua equipe entrou nesta casa há três noites. Quebre os três selos, entre no cemitério e enfrente O Coveiro. Você pode sair antes com o que já pegou.", 20)); var r := Ui.row(); body.add_child(r)
@@ -86,10 +99,10 @@ func _arsenal() -> void:
 		var u: Dictionary = Game.UPGRADES[id]; var r := Ui.row(); body.add_child(r); var x := Ui.col(0); x.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(x); var hh := Ui.row(); x.add_child(hh); hh.add_child(Ui.label(u.name, 20)); hh.add_child(Ui.pips(Game.up_lv[id], Game.MAX_LV, Game.COL.tech)); x.add_child(Ui.para(u.desc, 16)); if Game.up_lv[id] < Game.MAX_LV: _buy(r, "+1", Game.up_cost(id), Game.credits, Game.COL.gold, Game.buy_up.bind(id))
 
 func _powers() -> void:
-	body.add_child(Ui.label("PODERES", 30, Color.WHITE, true)); body.add_child(Ui.para("Poderes das entidades aumentam a corrupção. Os de luz limpam. A primeira captura de cada entidade fortalece o poder dela.", 19))
+	body.add_child(Ui.label("PODERES", 30, Color.WHITE, true)); body.add_child(Ui.para("Poderes das entidades aumentam a corrupção. Os de luz limpam. As duas primeiras espécies capturadas fortalecem os poderes delas.", 19))
 	for id in Game.POWERS:
 		var p: Dictionary = Game.POWERS[id]; var lv: int = Game.power_lv[id]; var c: Color = Game.ENTITIES[p.from].color if p.from else p.color; var v: Control = _card(c if lv else Color(.4, .44, .55))[1]; var r := Ui.row(); v.add_child(r); r.add_child(Ui.label(p.name if lv else "PODER SELADO", 24, c if lv else Game.COL.dim)); r.add_child(Ui.grow()); r.add_child(Ui.pips(lv, Game.MAX_LV, c))
-		if lv == 0: v.add_child(Ui.para("Capture " + Game.ENTITIES[p.from].name + " para absorver.", 19)); continue
+		if lv == 0: v.add_child(Ui.para("Capture um fantasma para absorver." if id == "blink" else "Capture uma segunda espécie para absorver.", 19)); continue
 		v.add_child(Ui.para(p.desc, 18)); var r2 := Ui.row(); v.add_child(r2); r2.add_child(Ui.label("Energia %d   Corrupção %+d   Força x%.2f" % [p.cost, p.corr, Game.power_mult(id)], 17)); r2.add_child(Ui.grow()); if lv < Game.MAX_LV: _buy(r2, "MELHORAR", Game.power_cost(id), Game.essence, Game.COL.soul, Game.buy_power.bind(id))
 	var d: Control = _card(Game.COL.evil)[1]; d.add_child(Ui.label("Forma do Vazio (suprema)", 24, Game.COL.evil)); d.add_child(Ui.para("A partir de 76% de corrupção você pode se transformar. Em 100% acontece sozinho. Depois, seu corpo fica vulnerável.", 18))
 
