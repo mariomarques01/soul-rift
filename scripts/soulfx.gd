@@ -42,8 +42,8 @@ static func face(par: Node, mode: int, at: Vector3, c: Color, c2: Color, size: f
 	var m := mat(mode, c, c2, 0.0 if mode == CLAW else 1.0, 1.5); var n := quad(par, m); var cam := par.get_viewport().get_camera_3d(); n.global_position = at; if cam: n.global_basis = cam.global_basis.rotated(cam.global_basis.z, roll)
 	n.scale = Vector3.ONE * size; var w := n.create_tween().set_parallel(); if mode == CLAW: w.tween_method(_par("prog", m), 0.0, 1.0, minf(.14, dur * .4))
 	w.tween_property(n, "scale", Vector3.ONE * size * grow, dur).set_ease(Tween.EASE_OUT); w.tween_method(_par("power", m), 1.5, 0.0, dur * .6).set_delay(dur * .4); w.chain().tween_callback(n.queue_free); return n
-static func smoke(par: Node, at: Vector3, c: Color, r: float, n: int, dur: float) -> void:
-	for i in (ceili(n * .5) if low() else n): var q := Vector3(randf_range(-1, 1), randf_range(0, 1.4), randf_range(-1, 1)) * r; var s := face(par, SMOKE, at + q, c, c * .12, randf_range(.5, .9) * r, dur * randf_range(.7, 1.1), 1.9, randf() * TAU); s.create_tween().tween_property(s, "global_position", at + q * 1.7 + Vector3.UP * .5, dur)
+static func smoke(par: Node, at: Vector3, c: Color, r: float, n: int, dur: float, core := .12) -> void:
+	for i in (ceili(n * .5) if low() else n): var q := Vector3(randf_range(-1, 1), randf_range(0, 1.4), randf_range(-1, 1)) * r; var s := face(par, SMOKE, at + q, c, c * core, randf_range(.5, .9) * r, dur * randf_range(.7, 1.1), 1.9, randf() * TAU); s.create_tween().tween_property(s, "global_position", at + q * 1.7 + Vector3.UP * .5, dur)
 ## Arco de lâmina em volta da origem do nó.
 static func arc(par: Node, c: Color, r: float, w: float, ang: float) -> MeshInstance3D:
 	var k := "%.1f %.1f %.1f" % [r, w, ang]

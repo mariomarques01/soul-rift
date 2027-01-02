@@ -257,6 +257,9 @@ func _hud() -> void:
 	# mira
 	var c := size / 2; var on := p.target != null; var col := Game.COL.soul if on and p.target.weak else Game.COL.evil if on else Color(1, 1, 1, .8); var g := 9.0 + p.fire_t * 40
 	for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]: draw_line(c + d * g, c + d * (g + 8), Color(0, 0, 0, .5), 5); draw_line(c + d * g, c + d * (g + 8), col, 2.5)
+	if p.mark > 0: # acertou
+		var mk := p.mark; var mc: Color = [Color.WHITE, Game.COL.gold, Game.COL.evil][p.mark_k]; var m0 := 8.0 + 7.0 * mk; var ml := 9.0 + 5.0 * p.mark_k
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: var e: Vector2 = d * .7071; draw_line(c + e * m0, c + e * (m0 + ml), Color(0, 0, 0, .5 * mk), 5.5); draw_line(c + e * m0, c + e * (m0 + ml), Color(mc, minf(1, mk * 1.6)), 3)
 	draw_circle(c, 2, col); if p.reload_t > 0: draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * (1 - p.reload_t / p.wdata().reload), 32, Color.WHITE, 3, true)
 	_ritual_marks(c); _foes(c); _buttons(); _grip(); _messages(W, H); _cinema(W, H)
 	if mission.boss and mission.boss.spawn_t < 1: var b := mission.boss; var bw := 460.0; _txt(Vector2(W / 2, 40), Game.ENTITIES[b.id].name.to_upper(), 24, Color(.93, .96, 1), HORIZONTAL_ALIGNMENT_CENTER, ft); _bar(Vector2(W / 2 - bw / 2, 50), bw, 13, maxf(0, b.hp / b.hp_max), Game.COL.soul if b.exposed > 0 else Color("c7323c")); for m in [.34, .67]: draw_line(Vector2(W / 2 - bw / 2 + bw * m, 48), Vector2(W / 2 - bw / 2 + bw * m, 65), Color.BLACK, 3)

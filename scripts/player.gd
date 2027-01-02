@@ -74,6 +74,7 @@ func _ready() -> void:
 	cam = Camera3D.new(); cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; cam.near = .05; cam.far = 220; add_child(cam); cam.current = true; cam.cull_mask = 0xFFFFF & ~(1 << 10)
 	model = HunterModel.new(); cam.add_child(model); model.first_person(); double = HunterModel.new(); add_child(double); double.set_layer(1 << 10); double.visible = false
 	lamp = SpotLight3D.new(); lamp.light_color = Color(.86, .93, 1.0); lamp.light_energy = 5.5; lamp.spot_range = 17; lamp.spot_angle = 31; lamp.spot_attenuation = .9; lamp.spot_angle_attenuation = 1.3; lamp.shadow_enabled = Game.opt.quality > 0; lamp.shadow_bias = .06; lamp.position = Vector3(.35, -.1, -.9); cam.add_child(lamp)
+	var fill := Mats.omni(Color(.80, .86, 1.0), .9, 1.6, Vector3(-.15, .35, .25), cam); fill.light_cull_mask = 1 << 11; fill.light_specular = .8 # só os braços e a arma
 	rites = Rites.new(); rites.p = self; add_child(rites); reap = Reaping.new(); reap.p = self; add_child(reap); souls = Souls.new(); souls.p = self; add_child(souls); for k in Game.SOULS: cds[k] = 0.0
 	hp_max = Game.max_hp(); hp = hp_max; energy_max = Game.max_energy(); energy = energy_max; ammo = wdata().clip
 
@@ -97,7 +98,7 @@ func _physics_process(dt: float) -> void:
 	var sp := SPEED * (1 + .42 * run_k) * (.25 if rites.busy() else 1.0) * (1.25 if demon > 0 else .6 if crash > 0 else 1.0) * (.35 if weak_target and cmd.use else 1.0) * (.82 if combat_t > 0 and fire_t > 0 else 1.0)
 	var v := wish * sp
 	if dodge_t > 0: v = dodge_dir * 11.5 * dodge_k * clampf(dodge_t / .2, .35, 1)
-	velocity = velocity.lerp(v, 1 - exp(-dt * (45.0 if dodge_t > 0 else 13.0 if v.length() > velocity.length() * .6 else 17.0))); knock = knock.lerp(Vector3.ZERO, 1 - exp(-dt * 5)); velocity += knock * minf(1, dt * 30); velocity.y = 0; move_and_slide(); global_position.y = bound_c.y
+	velocity = velocity.lerp(v, 1 - exp(-dt * (45.0 if dodge_t > 0 else 13.0 if v.length() > velocity.length() * .6 else 15.0))); knock = knock.lerp(Vector3.ZERO, 1 - exp(-dt * 5)); velocity += knock * minf(1, dt * 30); velocity.y = 0; move_and_slide(); global_position.y = bound_c.y
 	if bound > 0:
 		var o := global_position - bound_c; o.y = 0
 		if o.length() > bound: global_position = bound_c + o.normalized() * bound
@@ -105,11 +106,9 @@ func _physics_process(dt: float) -> void:
 	# braços sempre prontos; correndo, a arma baixa
 	var lv := velocity.rotated(Vector3.UP, -yaw) / SPEED; model.drive(Vector2(lv.x, -lv.z), run_k < .6 or reload_t > 0, dt)
 	if double.visible: double.rotation.y = yaw + PI; double.drive(Vector2(lv.x, -lv.z), combat_t > 0, dt)
-	step_d += velocity.length() * dt
-	if step_d > 1.25 + .5 * run_k and dodge_t <= 0 and air < .1: step_d = 0; Sfx.play("step", .55 + .25 * run_k, 1, .08)
 
 func _timers(dt: float) -> void:
-	fire_t = maxf(0, fire_t - dt); dodge_t = maxf(0, dodge_t - dt); dodge_cd = maxf(0, dodge_cd - dt); iframe = maxf(0, iframe - dt); combat_t = maxf(0, combat_t - dt); hurt_fx = move_toward(hurt_fx, 0, dt * 1.8)
+	fire_t = maxf(0, fire_t - dt); dodge_t = maxf(0, dodge_t - dt); dodge_cd = maxf(0, dodge_cd - dt); iframe = maxf(0, iframe - dt); combat_t = maxf(0, combat_t - dt); hurt_fx = move_toward(hurt_fx, 0, dt * 1.8); mark = maxf(0, mark - dt * 4.5)
 	for k in cds: cds[k] = maxf(0, cds[k] - dt * (3.0 if demon > 0 else 1.0) * cd_k)
 	energy = minf(energy_max, energy + dt * (5.0 if combat_t > 0 else 9.0))
 	if reload_t > 0:
@@ -184,34 +183,38 @@ func _fire() -> void:
 	if ammo <= 0: _reload(); return
 	var w := wdata(); fire_t = 1.0 / w.rate / (1.25 if demon > 0 else 1.0); ammo -= 1; stats.shots += 1
 	var last: bool = ammo == 0 and Game.weapon == "pistol"; var col: Color = Game.COL.evil if demon > 0 else w.color
-	Sfx.play(Game.weapon if Game.weapon == "shotgun" else "shot", .9, .84 if last else 1.0, .03); model.shot("shoot", 2.0); cam_kick = .012 if w.pellets == 1 else .04; Fx.kick(.05 if w.pellets == 1 else .28)
+	Sfx.play(Game.weapon if Game.weapon == "shotgun" else "shot", .9, .84 if last else 1.0, .03); model.shot("shoot", 2.0); slide_k = 1.0 if w.pellets == 1 else 0.0; hot = minf(1, hot + (.16 if w.pellets == 1 else .6)); jab(1.15 if w.pellets == 1 else 2.9, 3.0 if w.pellets == 1 else 6.5); cam_kick += .013 if w.pellets == 1 else .05; cam_roll += randf_range(-.006, .006) * (1 if w.pellets == 1 else 3); Fx.kick(.05 if w.pellets == 1 else .28)
 	var fire_col := col if demon > 0 else Color(1, .80, .50); if demon <= 0: col = SILVER # fogo quente na boca, prata no rastro
-	var mz := model.muzzle.global_position; Fx.flash(mz, fire_col, 4.5, 6, .07); Fx.muzzle(mz, fire_col, .22 if w.pellets == 1 else .42)
+	var mz := model.muzzle.global_position; Fx.flash(mz, fire_col, 4.5, 6, .07); Fx.muzzle(mz, fire_col, .22 if w.pellets == 1 else .42); Fx.jet(mz, -cam.global_basis.z, fire_col, .30 if w.pellets == 1 else .6, 15 if w.pellets == 1 else 24)
+	if w.pellets == 1: var gx := gun_xf(); Fx.shell(gx * Vector3(-.04, .15, .07), cam.global_basis.x * randf_range(1.5, 2.1) + Vector3.UP * randf_range(1.3, 1.9) + cam.global_basis.z * randf_range(.1, .6) + velocity * .8, 0, global_position.y, Basis(cam.global_basis.x, PI / 2))
+	else: Soulfx.face(mission, Soulfx.SMOKE, mz - cam.global_basis.z * .25, Color(.34, .33, .34), Color(.12, .12, .12), .22, .8, 2.6, randf() * TAU)
 	var o := cam.global_position; var fw := -cam.global_basis.z; var base := fw
 	if target: base = (target.center() - o).normalized()
 	var acc := {}; var dir0 := base; var sneak := 3.0 if souls.veil > 0 else 1.0; if sneak > 1: souls.veil = 0; iframe = .1; Fx.ring(global_position, souls.col("crianca"), 2.4, .35, 1.3)
 	for i in w.pellets:
 		var s := deg_to_rad(w.spread); var d := (base + cam.global_basis.x * randfn(0, s * .5) + cam.global_basis.y * randfn(0, s * .5)).normalized()
-		var hit := _ray(o + d * .1, d, w.range); Fx.beam(mz, hit.pos, col, .11 if last else .035, .07)
-		if hit.foe: acc[hit.foe] = acc.get(hit.foe, 0) + 1
-		else: Fx.spark(hit.pos, col, .3)
+		var hit := _ray(o + d * .1, d, w.range); if i < 5: Fx.tracer(mz, hit.pos, col, .085 if last else .045 if w.pellets == 1 else .028)
+		if hit.foe:
+			acc[hit.foe] = acc.get(hit.foe, 0) + 1; var hb = hit.foe.get("body"); if acc[hit.foe] <= 3 and hb is SpectreModel: hb.wound(hit.pos, d, .10 if last else .058)
+			if acc[hit.foe] <= 2: var at: Vector3 = hit.pos - d * hit.foe.radius * .45; Fx.burst(at, d, col.lerp(hit.foe.tint, .45), .62 if last else .40); Fx.jet(at + d * hit.foe.radius, d, hit.foe.tint.lerp(Color.WHITE, .3), .55, 30)
+		elif hit.n != Vector3.ZERO: Fx.hole(hit.pos, hit.n, col.lerp(Color(1, .6, .25), .5), .12 if w.pellets == 1 else .075, i < 3)
 	if not acc.is_empty(): stats.hits += 1; energy = minf(energy_max, energy + w.gain * .3)
 	if souls.echo > 0: var hf: Foe = acc.keys()[0] if acc else null; souls.echo_shot(hf, hf.center() if hf else o + dir0 * 14, Game.weapon_dmg(Game.weapon) * w.pellets * _dmg())
 	for f: Foe in acc:
 		var crit: bool = randf() < .1 or last; var a: float = Game.weapon_dmg(Game.weapon) * acc[f] * _dmg() * (1.8 if crit else 1.0) * sneak * randf_range(.93, 1.07)
 		if w.pellets > 1: a *= clampf(1.35 - f.global_position.distance_to(global_position) * .05, .45, 1.2)
-		f.hit(a, dir0, crit, w.knock * acc[f] / w.pellets); Fx.flash(f.center() - dir0 * (f.radius + .3), col, 2.5, 3, .09)
+		f.hit(a, dir0, crit, w.knock * acc[f] / w.pellets); Fx.flash(f.center() - dir0 * (f.radius + .3), col, 3.2, 3.6, .11); mark = 1.0; mark_k = 2 if not f.alive or f.weak else 1 if crit else 0; if crit and f.real: Fx.stop(.035)
 		if last: Fx.ring(f.global_position, col, 3, .35); Fx.flash(f.center(), col, 6, 8, .2); _blast_at(f.global_position, 3, Game.weapon_dmg(Game.weapon) * 1.5 * _dmg(), 1, f)
 
 func _ray(o: Vector3, d: Vector3, r: float) -> Dictionary:
 	var e := o + d * r; var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o, e, 1))
 	if h: e = h.position
-	var best := o.distance_to(e); var foe: Foe = null
+	var nm: Vector3 = h.normal if h else Vector3.ZERO; var best := o.distance_to(e); var foe: Foe = null
 	for f: Foe in get_tree().get_nodes_in_group("foes"):
 		if f.spawn_t > .3: continue
 		var a := f.global_position + Vector3(0, f.radius * .6, 0); var b := f.global_position + Vector3(0, f.height - f.radius * .4, 0); var p := Geometry3D.get_closest_points_between_segments(o, e, a, b)
 		if p[0].distance_to(p[1]) < f.radius and o.distance_to(p[0]) < best: best = o.distance_to(p[0]); foe = f
-	return { pos = o + d * best, foe = foe }
+	return { pos = o + d * best, foe = foe, n = nm }
 
 func _blink(wish: Vector3) -> void:
 	if Game.power_lv.blink < 1: return
@@ -220,7 +223,8 @@ func _blink(wish: Vector3) -> void:
 	energy -= p.cost; cds.blink = p.cd; var d := wish.normalized() if wish.length() > .2 else -aim_back(); var a := global_position; var b := a + d * 7.0
 	var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a + Vector3.UP * .8, b + Vector3.UP * .8, 1))
 	if h: b = h.position - d * .6; b.y = a.y
-	for i in 5: Fx.spark(a.lerp(b, i / 4.0) + Vector3.UP, Game.COL.tech, .6)
+	for i in 3: Fx.spark(a.lerp(b, i / 2.0) + Vector3.UP, Game.COL.tech, .6)
+	Fx.rush(Game.COL.tech, 8 if Soulfx.low() else 14); Soulfx.shell(mission, a + Vector3.UP, Game.COL.tech, 1.9, .45); Soulfx.smoke(mission, a + Vector3.UP * .4, Color(.12, .30, .48), .8, 5, .9, .6); glow_hand(Game.COL.tech)
 	global_position = b; iframe = .45; Sfx.play("teleport", .9, 1.2); Fx.flash(b + Vector3.UP, Game.COL.tech, 6, 8, .25); fov_k = 1; _blast_at(a, 3.2, 34 * Game.power_mult("blink") * _dmg(), 2); Fx.ring(a, Game.COL.tech, 3.2, .4, 1.4); add_corruption(p.corr); mission.power_used("blink")
 
 func _burst() -> void:
@@ -228,6 +232,7 @@ func _burst() -> void:
 	var p: Dictionary = Game.POWERS.burst
 	if cds.burst > 0 or energy < p.cost: Sfx.play("deny", .5); return
 	energy -= p.cost; cds.burst = p.cd; iframe = .3; combat_t = 1; model.shot("cast", 2.0); Sfx.play("burst", 1); Fx.kick(.6); Fx.stop(.05)
+	glow_hand(Color("ff8ad8"), 1.3); Soulfx.shell(mission, global_position + Vector3.UP * 1.1, Color("ff8ad8"), 6.2, .6); Soulfx.crack(mission, global_position, Color("ff5fc4"), 5.2, 2.4); Soulfx.smoke(mission, global_position - aim_back() * 2.2, Color(.34, .12, .30), 1.3, 6, 1.1, .7)
 	for i in 3: Fx.ring(global_position, [Color("ff8ad8"), Game.COL.rift, Color.WHITE][i], 6.5 - i * 1.3, .5 + i * .1, 1.5)
 	Fx.flash(global_position + Vector3.UP, Color("ff8ad8"), 9, 13, .4); _blast(6.5, 70 * Game.power_mult("burst"), 5); mission.cut_orbs(global_position, 7); add_corruption(p.corr); mission.power_used("burst")
 
@@ -323,6 +328,10 @@ func snap(p: Vector3, y: float) -> void:
 func throat() -> Vector3: return cam.global_position - cam.global_basis.z * .42 - Vector3.UP * .26
 const EYE := 1.68
 var bob := 0.0
+var stepy := 0.0          # molejo da pisada
+var stepv := 0.0
+var mark := 0.0            # marca de acerto na mira
+var mark_k := 0           # 0 acerto, 1 crítico, 2 queda
 var dip := 0.0             # abaixa a câmera: esquiva, queda, soco no chão
 var lean := 0.0
 var wall_k := 0.0          # recolhe a arma junto de paredes
@@ -331,24 +340,100 @@ func _process(dt: float) -> void:
 	var rdt := dt / maxf(Engine.time_scale, .05); cam_kick = lerpf(cam_kick, 0, 1 - exp(-rdt * 11)); cam_roll = lerpf(cam_roll, 0, 1 - exp(-rdt * 7)); fov_k = lerpf(fov_k, 0, 1 - exp(-rdt * 5)); dip = lerpf(dip, 0, 1 - exp(-rdt * 6))
 	var s1 := 1 - exp(-rdt * 30); cam_yaw = lerp_angle(cam_yaw, yaw, s1); cam_pitch = lerpf(cam_pitch, pitch, s1)
 	# passos: balanço curto, para não enjoar
-	var sp := Vector2(velocity.x, velocity.z).length() / SPEED if air < .1 and dodge_t <= 0 else 0.0; bob += dt * (5.2 + 2.4 * run_k) * 1.45 * minf(1, sp); var bk := minf(1, sp) * (.55 + .6 * run_k)
-	var lat := velocity.dot(Basis(Vector3.UP, yaw).x) / SPEED; lean = lerpf(lean, clampf(lat, -1, 1) * -.016 - (signf(lat) * .07 if dodge_t > 0 and absf(lat) > .5 else 0.0), 1 - exp(-rdt * 9))
+	var sp := Vector2(velocity.x, velocity.z).length() / SPEED if air < .1 and dodge_t <= 0 else 0.0; var b0 := floorf(bob / PI); bob += dt * sp * SPEED * PI / (1.45 + .65 * run_k); var bk := minf(1, sp) * (.60 + .75 * run_k)
+	if floorf(bob / PI) != b0 and sp > .2: Sfx.play("step", .5 + .3 * run_k, 1, .08); stepv -= (.11 + .13 * run_k) * minf(1, sp) # o pé bate: o corpo cede
+	stepv += (-stepy * 190.0 - stepv * 17.0) * minf(rdt, .034); stepy += stepv * minf(rdt, .034)
+	var lat := velocity.dot(Basis(Vector3.UP, yaw).x) / SPEED; lean = lerpf(lean, clampf(lat, -1, 1) * -.021 - (signf(lat) * .12 if dodge_t > 0 and absf(lat) > .5 else 0.0), 1 - exp(-rdt * 9))
 	fall_t = minf(1, fall_t + rdt * 1.5) if dead else 0.0; var fk := fall_t * fall_t
-	var h := lerpf(EYE + air - dip - absf(sin(bob)) * .032 * bk, .24, fk); var p := get_global_transform_interpolated().origin + Vector3(0, h, 0)
+	var h := lerpf(EYE + air - dip - (1 + cos(bob * 2)) * .013 * bk + stepy + sin(tm * 1.55) * .0035, .24, fk); var p := get_global_transform_interpolated().origin + Vector3(0, h, 0)
 	var gk := (1.0 if grip.kind == "choke" else .35) if grip else 0.0; var gt: float = grip.t if grip else 0.0
 	var b := Basis.from_euler(Vector3(cam_pitch + cam_kick + gk * .05 * sin(gt * 9.3) + .5 * fk, cam_yaw + gk * .04 * sin(gt * 6.1), 0)); var s: float = Fx.shake * Fx.shake
-	cam.global_transform = Transform3D(b * Basis(Vector3.BACK, cam_roll + lean + gk * .07 * sin(gt * 4.7) + portal_k * 1.4 + 1.25 * fk + s * randf_range(-.03, .03)), p + b.x * cos(bob) * .016 * bk + (b.x * randf_range(-1, 1) + b.y * randf_range(-1, 1)) * s * .05)
+	cam.global_transform = Transform3D(b * Basis(Vector3.BACK, cam_roll + lean + sin(bob) * .0035 * bk + gk * .07 * sin(gt * 4.7) + portal_k * 1.4 + 1.25 * fk + s * randf_range(-.03, .03)), p + b.x * sin(bob) * .019 * bk + (b.x * randf_range(-1, 1) + b.y * randf_range(-1, 1)) * s * .05)
 	var fv := 60.0 if combat_t > 0 and not grip else 66.0 + 5 * run_k; cam.fov = clampf(lerpf(cam.fov, fv + (8 if demon > 0 else 0) + fov_k * 12 + portal_k * 62, 1 - exp(-rdt * 9)), 20, 140)
 	hide_body = maxf(0, hide_body - rdt); model.visible = not framing and hide_body <= 0 and portal_k < .25 and fall_t < .5; _arms(rdt)
 
-## Braços e arma: seguem o olhar com um leve atraso e recuam perto de paredes.
+## Arma em primeira pessoa: pose de base, atraso do olhar, molas do coice e as mãos presas nela.
+const B0 := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)) # o cano aponta para onde se olha
+## posição e giro da arma vista da câmera (x direita, y cima, z para trás)
+const HOLD := {
+	pistol = { ready = [Vector3(.088, -.168, -.40), Vector3(.0, .012, .02)], calm = [Vector3(.112, -.198, -.37), Vector3(-.06, .10, .10)], run = [Vector3(.088, -.225, -.31), Vector3(.30, .78, .42)], tuck = [Vector3(.04, -.24, -.27), Vector3(.65, .55, .30)], cast = [Vector3(.200, -.190, -.34), Vector3(.42, -.16, -.26)], wall = [Vector3(.100, -.205, -.27), Vector3(.95, .10, .10)], lh = Vector3(.030, -.052, .018) },
+	shotgun = { ready = [Vector3(.110, -.190, -.25), Vector3(.0, .020, .03)], calm = [Vector3(.128, -.225, -.23), Vector3(-.07, .14, .12)], run = [Vector3(.120, -.245, -.22), Vector3(.28, .85, .40)], tuck = [Vector3(.06, -.25, -.20), Vector3(.60, .55, .30)], cast = [Vector3(.215, -.215, -.24), Vector3(.45, -.14, -.24)], wall = [Vector3(.125, -.235, -.17), Vector3(.95, .12, .10)], lh = Vector3(.022, .010, .225) },
+}
+const MAGS := Vector3(0, .97, .237) # eixo do punho: por onde o pente entra
 var _sway := Vector2.ZERO
 var _last := Vector2.ZERO
+var gp := Vector3(.1, -.35, -.3)   # posição e giro atuais da arma
+var gr := Vector3(-.6, 0, 0)
+var kp := Vector3.ZERO     # molas do coice
+var kpv := Vector3.ZERO
+var kr := Vector3.ZERO
+var krv := Vector3.ZERO
+var slide_k := 0.0         # ferrolho recuado
+var hot := 0.0             # cano quente: solta fumaça
+var hot_t := 0.0
+var rl := -1               # etapa da recarga
+var tm := 0.0
+func jab(back: float, up: float, side := 0.0) -> void: kpv += Vector3(side * .2, up * .05, back); krv += Vector3(up, randf_range(-.4, .4) * up + side, randf_range(-.5, .5) * up)
+func gun_xf() -> Transform3D: return model.gun.global_transform * Transform3D(Basis.from_scale(Vector3.ONE * .62), Vector3.ZERO)
+func _key(u: float, a: float, b: float) -> float: return smoothstep(a, b, u)
 func _arms(dt: float) -> void:
-	var now := Vector2(cam_yaw, cam_pitch); var d := Vector2(angle_difference(_last.x, now.x), now.y - _last.y); _last = now; _sway = (_sway + d * .35).limit_length(.09).lerp(Vector2.ZERO, 1 - exp(-dt * 10))
-	var o := cam.global_position; var q := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o, o - cam.global_basis.z * 1.15, 1)); wall_k = lerpf(wall_k, clampf((1.15 - o.distance_to(q.position)) / .7, 0, 1) if q else 0.0, 1 - exp(-dt * 10))
-	var ph := model.grip_k; var v := VIEW.lerp(VIEW_GRIP, ph); model.rotation = Vector3(-_sway.y * .9 - wall_k * .55, PI - _sway.x * .9, 0); model.position = v + Vector3(cos(bob) * .010, -absf(sin(bob)) * .012, 0) * minf(1, velocity.length() / SPEED) + Vector3(0, -.10, .26) * wall_k
-	var g: Node3D = model.gun; g.rotation = Vector3(PI / 2, 0, 0)
-	if model.straight > 0:
-		var u := maxf(0, model._u("shoot")); var r := (.20 * pow(1 - u, 2) if model.acts.has("shoot") else 0.0)
-		var want := (model.global_basis.orthonormalized() * Basis(Vector3.RIGHT, -r)).get_rotation_quaternion(); g.global_basis = Basis(g.global_basis.get_rotation_quaternion().slerp(want, model.straight))
+	dt = minf(dt, .034); tm += dt; var now := Vector2(cam_yaw, cam_pitch); var d := Vector2(angle_difference(_last.x, now.x), now.y - _last.y); _last = now; _sway = (_sway + d * .40).limit_length(.11).lerp(Vector2.ZERO, 1 - exp(-dt * 9))
+	var o := cam.global_position; var q := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o, o - cam.global_basis.z * 1.0, 1)); wall_k = lerpf(wall_k, clampf((1.0 - o.distance_to(q.position)) / .5, 0, 1) if q else 0.0, 1 - exp(-dt * 10))
+	var H: Dictionary = HOLD[model.kind]; var busy_l := rites.busy() or model.reap > 0 or model.acts.has("cast") or model.acts.has("purify") or model.acts.has("photo") or model.acts.has("dome") or model.acts.has("absorb"); var rel := reload_t > 0
+	var sp := minf(1.4, Vector2(velocity.x, velocity.z).length() / SPEED) if air < .1 else 0.0; var g: Array = H.ready if combat_t > 0 or rel else H.calm
+	if busy_l: g = H.cast
+	elif dodge_t > 0: g = H.tuck
+	elif run_k > .5 and sp > .5 and not rel: g = H.run
+	var P: Vector3 = g[0]; var R: Vector3 = g[1]; var w: float = wall_k * (0.0 if rel or busy_l else 1.0); P = P.lerp(H.wall[0], w); R = R.lerp(H.wall[1], w)
+	# recarga: a mão esquerda faz o trabalho
+	var lh: Vector3 = H.lh; var lb := _palm(Vector3(-.50, .18, .84), Vector3(.84, -.25, .5)) if model.kind == "pistol" else _palm(Vector3(-.62, .12, .78), Vector3(.35, -.90, .25)); var u: float = 1 - reload_t / (wdata().reload * (.5 if demon > 0 else 1.0)) if rel else 1.0
+	if rel: var x := _reload_pose(u, P, R, lh); P = x[0]; R = x[1]; lh = x[2]
+	elif rl >= 0: rl = -1; if model.mag: model.mag.position = Vector3.ZERO; model.mag.visible = true
+	elif model.hinge: model.hinge.rotation.x = 0.0
+	var k := 1 - exp(-dt * (20.0 if dodge_t > 0 else 15.0 if combat_t > 0 else 9.0)); gp = gp.lerp(P, k); gr = gr.lerp(R, k)
+	# molas
+	kpv += (-kp * 260.0 - kpv * 21.0) * dt; kp += kpv * dt; krv += (-kr * 210.0 - krv * 17.0) * dt; kr += krv * dt; slide_k = move_toward(slide_k, 1.0 if ammo == 0 and model.kind == "pistol" and u < .8 or rel and u < .78 and rl >= 10 else 0.0, dt * 15)
+	if model.slide: model.slide.position.z = -.060 * slide_k
+	# passo, respiração e inércia
+	var bk := sp * (.55 + .95 * run_k); var lv := velocity.rotated(Vector3.UP, -yaw) / SPEED; var pos := gp + kp + Vector3(sin(bob) * .0115 * bk, -absf(cos(bob)) * .011 * bk + sin(tm * 1.55) * .0022, 0) + Vector3(-lv.x * .010, 0, lv.z * .008) * (1 - run_k) + Vector3(_sway.x * .22, -_sway.y * .20, 0)
+	var rot := gr + kr + Vector3(-_sway.y * .75 + cos(bob * 2) * .008 * bk + sin(tm * 1.55 + .6) * .004, -_sway.x * .75 * -1.0 - lv.x * .020 + sin(bob) * .014 * bk, -_sway.x * .9 - lv.x * .045 - sin(bob) * .020 * bk)
+	var ph := model.grip_k; model.rotation = Vector3(-_sway.y * .4, PI + _sway.x * .4, 0); model.position = VIEW.lerp(VIEW_GRIP, ph)
+	var off := ph > .02 or model.acts.has("thrown"); model.hold_r = move_toward(model.hold_r, 0.0 if ph > .02 else 1.0, dt * 7); model.hold_l = move_toward(model.hold_l, 0.0 if off or busy_l else 1.0, dt * (9.0 if busy_l else 5.0))
+	model.solve(dt, cam.global_transform * Transform3D(Basis.from_euler(rot) * B0, pos), lh, lb)
+	_glow(dt)
+	# fumaça do cano depois da rajada
+	hot = maxf(0, hot - dt * .55); hot_t -= dt
+	if hot > .35 and fire_t <= 0 and hot_t <= 0 and not Soulfx.low(): hot_t = .13; var s := Soulfx.face(mission, Soulfx.SMOKE, model.muzzle.global_position, Color(.30, .31, .34) * hot, Color(.10, .10, .11), .035, .75, 3.4, randf() * TAU); s.create_tween().tween_property(s, "global_position", s.global_position + Vector3(randf_range(-.04, .04), .24, 0), .75)
+## Luz que nasce na palma da mão esquerda enquanto um poder é usado.
+var palm: Array = []
+var palm_c := Color.WHITE
+var palm_k := 0.0
+func glow_hand(c: Color, k := 1.0) -> void: palm_c = c; palm_k = maxf(palm_k, k)
+func _glow(dt: float) -> void:
+	palm_k = move_toward(palm_k, 0, dt * 3.2)
+	if palm.is_empty(): var m := Soulfx.mat(11, Color.WHITE, Color.BLACK, .5, 0.0); var n := Soulfx.quad(cam, m); n.layers = 1 << 11; palm = [n, m, Mats.omni(Color.WHITE, 0, 2.6, Vector3.ZERO, n)]
+	palm[0].visible = palm_k > .01; if palm_k <= .01: return
+	var sk := model.body.skel; var b := sk.global_transform * sk.get_bone_global_pose(model.body.bones["hand.l"]); palm[0].global_transform = Transform3D(cam.global_basis.rotated(cam.global_basis.z, tm * 2.2), b * Vector3(-.05, -.10, .01)).scaled_local(Vector3.ONE * (.13 + .03 * sin(tm * 21)) * minf(1.3, .5 + palm_k * .6))
+	palm[1].set_shader_parameter("c1", palm_c); palm[1].set_shader_parameter("prog", .55 + .12 * sin(tm * 17)); palm[1].set_shader_parameter("power", minf(1.2, palm_k)); palm[2].light_color = palm_c; palm[2].light_energy = 1.6 * palm_k
+static func _palm(f: Vector3, back: Vector3) -> Basis: var y := -f.normalized(); var x := (back - y * back.dot(y)).normalized(); return Basis(x, y, x.cross(y))
+func _reload_pose(u: float, P: Vector3, R: Vector3, lh: Vector3) -> Array:
+	var k := _key(u, 0, .12) * (1 - _key(u, .84, 1.0))
+	if rl < 0: rl = 0; if ammo == 0: rl = 10
+	if model.kind == "pistol":
+		P = P.lerp(Vector3(.070, -.135, -.345), k); R = R.lerp(Vector3(.42, .30, -.48), k); var away := Vector3(.09, -.40, -.16); var seat := Vector3(.006, -.135, -.045); var pull := away - seat
+		if rl % 10 == 0 and u > .12: rl += 1; model.mag.visible = false; var x := gun_xf(); Fx.shell(x * Vector3(0, -.22, -.07), velocity * .6 - x.basis.orthonormalized() * MAGS * 1.5, 2, global_position.y, x.basis.orthonormalized() * Basis(Vector3.RIGHT, .24)); jab(-.12, -1.2); Sfx.play("shell", .35, .55)
+		if rl % 10 == 1 and u > .34: rl += 1; model.mag.visible = true
+		if rl % 10 == 2 and u > .58: rl += 1; model.mag.position = Vector3.ZERO; jab(.10, 3.0); Fx.kick(.05)
+		if rl % 10 == 3 and u > .78: rl += 1; jab(-.35, -2.2)
+		if u < .34: lh = lh.lerp(away, _key(u, .06, .28))
+		elif u < .58: lh = seat + pull * (1 - _key(u, .34, .575)); model.mag.position = pull * (1 - _key(u, .34, .575)) / .62
+		else: lh = seat.lerp(lh, _key(u, .64, .84))
+	else:
+		P = P.lerp(Vector3(.065, -.175, -.25), k); R = R.lerp(Vector3(.30, .26, -.30), k); var away := Vector3(.10, -.36, .02); var br := Vector3(.022, .085, .050); model.hinge.rotation.x = .62 * _key(u, .08, .19) * (1 - _key(u, .76, .81))
+		if rl % 10 == 0 and u > .17: rl += 1; jab(.15, -3.0); var x := gun_xf(); for s in [-1, 1]: Fx.shell(x * Vector3(.04 * s, .14, .10), velocity * .6 + cam.global_basis.z * randf_range(.7, 1.0) + Vector3.UP * randf_range(1.5, 2.0) + cam.global_basis.x * .35 * s, 1, global_position.y, Basis(cam.global_basis.x, PI / 2))
+		if rl % 10 == 1 and u > .58: rl += 1; jab(.12, 1.6)
+		if rl % 10 == 2 and u > .79: rl += 1; jab(.25, 4.0); Fx.kick(.08)
+		if u < .36: lh = lh.lerp(away, _key(u, .16, .34))
+		elif u < .66: lh = away.lerp(br, _key(u, .36, .57))
+		else: lh = br.lerp(lh, _key(u, .64, .78))
+	return [P, R, lh]

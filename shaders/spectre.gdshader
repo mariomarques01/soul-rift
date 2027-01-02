@@ -37,7 +37,9 @@ float h31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x *
 float noise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
 	return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
 	mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
+#include "res://shaders/wound.gdshaderinc"
 void vertex(){
+	VERTEX = jerk(VERTEX, TIME);
 	hair = COLOR.a > 0.25 && COLOR.a < 0.75 ? 1.0 : 0.0; cloth = COLOR.a < 0.25 ? 1.0 : 0.0; float k = cloth * UV.y * UV.y * wind;
 	vec3 q = VERTEX * 2.4; float t = TIME * 1.7;
 	VERTEX += vec3(sin(t + q.y * 1.7 + q.z), 0.5 * sin(t * 1.3 + q.x * 2.0 + q.z), cos(t * 0.9 + q.y * 1.4 + q.x)) * 0.085 * k;
@@ -72,12 +74,14 @@ void fragment(){
 	}
 	float mistf = fade_h < 0.01 ? 1.0 : smoothstep(0.0, fade_h, lp.y + 0.10 * sin(TIME + lp.x * 6.0)); 
 	float nf = mix(1.0, smoothstep(0.25, 0.8, length(VERTEX)) * 0.9 + 0.1, near_fade); if (min(alpha * nf, mistf * 1.15) < ign) discard;
-	float d = noise(lp * 7.0) * 0.7 + noise(lp * 19.0) * 0.3; if (d < dissolve) discard;
+	float d = noise(lp * 7.0) * 0.7 + noise(lp * 19.0) * 0.3; if (d < dissolve) discard; vec2 wd = wounds(lp); vec3 bt = burnt(lp); if (wd.x > 0.5 || bt.x > 0.5) discard;
 	float fr = pow(1.0 - abs(dot(n, VIEW)), mix(3.0, 4.5, cloth)) * mix(1.0, 0.55, cloth); vec3 rc = mix(rim_col, vec3(1.0, 0.10, 0.07), heat); rc = mix(rc, vec3(0.3, 1.0, 0.5), weak * (0.6 + 0.4 * sin(TIME * 9.0)));
 	ALBEDO = base * gain; ROUGHNESS = rg; SPECULAR = sp; fr *= 1.0 - 0.6 * skinf - 0.8 * hair;
 	BACKLIGHT = base * cloth * 0.5 + vec3(0.16, 0.035, 0.02) * skinf;
 	vec3 em = rc * fr * rim * (0.55 + 0.45 * noise(lp * 5.0 - vec3(0.0, TIME * 1.4, 0.0))) + rc * rim * 0.5 * (1.0 - mistf) + rc * 0.10 * weak;
 	em += rc * 3.0 * smoothstep(dissolve + 0.10, dissolve, d) * step(0.001, dissolve);
+	em += mix(rc, vec3(1.0, 0.55, 0.22), 0.55) * wd.y * wd.y * 2.6 + vec3(1.0, 0.9, 0.75) * pow(wd.y, 6.0) * 2.0;
 	if (atlas > 0.5) { float mx = max(base.r, max(base.g, base.b)), mn = min(base.r, min(base.g, base.b)); em += mix(base, vec3(mx * 1.5, mx * 0.10, mx * 0.05), rage * heat) * smoothstep(0.10, 0.55, mx - mn) * lit * (0.85 + 0.15 * sin(TIME * 3.0 + lp.y * 4.0)); if (UV2.x > -0.7 && UV2.x < 0.0) em += COLOR.rgb * 3.0; }
+	em = mix(em, em * 0.12, bt.z); ALBEDO *= 1.0 - 0.93 * bt.z; em += (vec3(1.0, 0.42, 0.08) * bt.y * 3.4 + vec3(1.0, 0.86, 0.5) * pow(bt.y, 4.0) * 3.0) + vec3(1.0, 0.30, 0.05) * bt.z * smoothstep(0.52, 0.60, noise(lp * 17.0 - vec3(0.0, TIME * 0.6, 0.0))) * 1.5;
 	EMISSION = em + vec3(1.0) * flash * 0.55 + add_col;
 }

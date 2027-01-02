@@ -24,7 +24,7 @@ func use(s: int) -> bool:
 	if not ready_for(s): Sfx.play("deny", .5); return false
 	var c: Dictionary = Game.SOULS[id]
 	if not call("_" + id, _d(c.dmg * Game.soul_mult(id))): Sfx.play("deny", .5); p.mission.hud.toast("Nenhum fantasma ao alcance.", Color(.8, .85, 1), 1.6); return false
-	p.energy -= c.cost; p.cds[id] = c.cd; p.combat_t = 1.5; p.add_corruption(c.corr); p.model.shot("cast", 1.5); _flare(col(id)); p.mission.hud.soul_tint(col(id)); p.mission.power_used(id); return true
+	p.energy -= c.cost; p.cds[id] = c.cd; p.combat_t = 1.5; p.add_corruption(c.corr); p.model.shot("cast", 1.5); _flare(col(id)); p.glow_hand(col(id), 1.3); p.mission.hud.soul_tint(col(id)); p.mission.power_used(id); return true
 
 func tick(dt: float) -> void:
 	veil = maxf(0, veil - dt); echo = maxf(0, echo - dt); if veil > 0: p.iframe = maxf(p.iframe, .1); if p.mission and p.mission.hud: p.mission.hud.tint_c = col("crianca"); p.mission.hud.soul_flash = maxf(p.mission.hud.soul_flash, .34 * minf(1, veil * 2))

@@ -84,7 +84,7 @@ func on_hit(_a: float, _k: float) -> void: pass
 var pain_t := 0.0
 func _feel(dir: Vector3, amount: float, crit: bool, knock: float) -> void:
 	var k := clampf(.55 + amount / 60.0 + knock * .15, .6, 1.6); var b = get("body"); var d := dir.normalized()
-	if b is SpectreModel: b.flinch(k, b.global_basis.x.normalized().dot(d))
+	if b is SpectreModel: b.flinch(k, b.global_basis.x.normalized().dot(d), 1.0 if d == Vector3.ZERO else -b.global_basis.z.normalized().dot(d)); b.jolt = minf(1, .35 + k * .45)
 	Fx.cinders(center() - d * radius * .5 + Vector3(randf_range(-.15, .15), randf_range(-.2, .35) * height * .4, 0), d, k, radius)
 	if crit or knock >= .5: Sfx.at("sizzle", center(), .8, randf_range(.9, 1.15))
 	var now := Time.get_ticks_msec() * .001
@@ -106,7 +106,8 @@ func die(was_captured: bool) -> void:
 	if was_captured:
 		Fx.ring(global_position, Game.COL.soul, 4.0, 0.7, 1.5); Fx.flash(center(), Game.COL.soul, 8, 10, 0.5); Fx.kick(.4)
 	else:
-		Sfx.at("ghost_die", global_position, 1.2); Fx.spark(center(), tint, 1.2, 0.6); Fx.flash(center(), tint, 4, 7, 0.3)
+		Sfx.at("ghost_die", global_position, 1.2); Fx.spark(center(), tint, 1.2, 0.6); Fx.flash(center(), tint, 6, 8, 0.4); Fx.burst(center(), Vector3.ZERO, tint.lerp(Color.WHITE, .3), height * .75, .30)
+		if real and mission: Soulfx.shell(mission, center(), tint, height * .75, .55); Soulfx.smoke(mission, center() - Vector3.UP * .5, tint.lerp(Color(.5, .55, .65), .6) * .5, .9, 6, 1.3, .6)
 	gone.emit(self, was_captured); _death_anim(was_captured)
 
 ## Golpe de luz: queima metade da alma; se ela já estava fraca, liberta de vez.
@@ -141,11 +142,11 @@ func _death_anim(c: bool) -> void:
 		var cm := get_viewport().get_camera_3d(); if cm: t.tween_property(self, "global_position", cm.global_position - cm.global_basis.z * .6 - cm.global_basis.x * .22 - Vector3.UP * .25, .42).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 		t.tween_property(self, "scale", Vector3(.05, .05, .004), .42).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD); t.chain().tween_callback(queue_free); return
 	if pure: # carboniza, racha em brasa e se desfaz em cinzas
-		rite = ""; Fx.ash(global_position, height, home.y, player.global_position.y); t.tween_property(self, "position:y", position.y + .35, 1.5)
+		rite = ""; Fx.ash(global_position, height, home.y, player.global_position.y); t.tween_property(self, "position:y", position.y + .12, 1.5); var bm = get("body")
 		if mat:
-			var g0: float = mat.get_shader_parameter("gain"); var rc: Color = mat.get_shader_parameter("rim_col"); mat.set_shader_parameter("weak", 0.0); mat.set_shader_parameter("flash", 0.0)
-			t.tween_method(func(v): mat.set_shader_parameter("gain", lerpf(g0, .05, v)); mat.set_shader_parameter("rim_col", rc.lerp(Color(1, .42, .10), v)); mat.set_shader_parameter("add_col", Vector3(1, .7, .3) * .8 * (1 - v)), 0.0, 1.0, .5)
-			t.tween_method(func(v): mat.set_shader_parameter("dissolve", v), 0.0, 1.0, 1.45).set_delay(.25).set_ease(Tween.EASE_IN)
+			mat.set_shader_parameter("weak", 0.0); mat.set_shader_parameter("flash", 0.0); t.tween_method(func(v): mat.set_shader_parameter("add_col", Vector3(1, .72, .32) * .55 * (1 - v)), 0.0, 1.0, .5)
+			if bm is SpectreModel: t.tween_method(func(v): bm.pyre(v, height * 1.02), .02, 1.0, 1.35).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE); Fx.ascend(bm, center())
+			else: t.tween_method(func(v): mat.set_shader_parameter("dissolve", v), 0.0, 1.0, 1.45).set_delay(.25).set_ease(Tween.EASE_IN)
 			for a in find_children("*", "BoneAttachment3D", true, false):
 				for n in a.get_children():
 					if n is Light3D: t.tween_property(n, "light_energy", 0.0, .6)
@@ -165,6 +166,7 @@ func _physics_process(dt: float) -> void:
 	if mat:
 		mat.set_shader_parameter("flash", flash * 0.7); mat.set_shader_parameter("weak", 1.0 if weak else 0.0)
 	var bd = get("body"); if bd is SpectreModel and bd.gait: bd.gait.air = move_toward(bd.gait.air, 1.0 if rite != "" or hover > .05 or state == "leap" else 0.0, dt * 5); bd.gait.kick = 1.0 if rite != "" else .3; bd.gait.sink = move_toward(bd.gait.sink, .26 if weak and rite == "" else 0.0, dt * .7)
+	if bd is SpectreModel: bd.heal(dt)
 	if rite != "": _writhe(); return
 	if spawn_t > 0:
 		spawn_t -= dt

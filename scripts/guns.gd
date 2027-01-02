@@ -7,7 +7,13 @@ static func make(id: String) -> Node3D:
 	if not _c.has(id): _c[id] = _pistol() if id == "pistol" else _shotgun()
 	var col: Color = Game.WEAPONS[id].color; var mats := [Mats.solid(Color(.075, .08, .10), .42, .75), Mats.solid(Color(.46, .48, .52), .28, .85), Mats.solid(Color(.17, .075, .04), .55), Mats.glow(col, 2.2)]
 	for i in 4: if _c[id][i]: Mats.mesh(_c[id][i], mats[i], Vector3.ZERO, n)
+	# peças que se mexem: ferrolho e pente, ou os canos que se abrem
+	for q in ([["Slide", 4, Vector3.ZERO], ["Mag", 8, Vector3.ZERO]] if id == "pistol" else [["Break", 4, HINGE]]):
+		var g := Node3D.new(); g.name = q[0]; g.position = q[2]; n.add_child(g); for i in 4: if _c[id][q[1] + i]: Mats.mesh(_c[id][q[1] + i], mats[i], -(q[2] as Vector3), g)
+	if id == "shotgun": n.remove_child(mz); n.get_node("Break").add_child(mz); mz.position -= HINGE
 	return n
+const HINGE := Vector3(0, .07, .13)
+static func muzzle(g: Node3D) -> Node3D: return g.find_child("Muzzle", true, false)
 
 ## Câmera espiritual: caixa de madeira e latão, fole, lente e o prato do clarão.
 static func camera() -> Node3D:
@@ -23,7 +29,9 @@ static func _st() -> Array:
 	var a := []
 	for i in 4: var s := SurfaceTool.new(); s.begin(Mesh.PRIMITIVE_TRIANGLES); a.append(s)
 	return a
-static func _end(a: Array) -> Array: return a.map(func(s): return s.commit())
+static func _end(a: Array) -> Array:
+	return a.map(func(s):
+		var m: ArrayMesh = s.commit(); return m if m.get_surface_count() else null)
 ## Barra de seção chanfrada ao longo de Z; `rx` inclina; `k` afina a ponta.
 static func _bar(s: SurfaceTool, p: Vector3, w: float, h: float, l: float, c := .012, rx := 0.0, k := 1.0) -> void:
 	var x := w / 2; var y := h / 2; var o := [Vector2(x - c, -y), Vector2(x, -y + c), Vector2(x, y - c), Vector2(x - c, y), Vector2(-x + c, y), Vector2(-x, y - c), Vector2(-x, -y + c), Vector2(-x + c, -y)]; _ext(s, o, p, l, rx, k)
@@ -43,25 +51,29 @@ static func _ext(s: SurfaceTool, o: Array, p: Vector3, l: float, rx: float, k: f
 
 static func _pistol() -> Array:
 	var a := _st(); var D: SurfaceTool = a[0]; var M: SurfaceTool = a[1]; var W: SurfaceTool = a[2]; var G: SurfaceTool = a[3]
-	_bar(D, Vector3(0, .140, .205), .074, .086, .47, .018); _bar(D, Vector3(0, .078, .175), .062, .05, .36, .008); _bar(M, Vector3(0, .187, .205), .034, .012, .45, .003)
-	_bar(M, Vector3(0, .118, .205), .0765, .008, .44, .001); _rod(M, Vector3(0, .135, .475), .036, .09, 14); _rod(D, Vector3(0, .135, .5225), .021, .004, 12); for z in [.45, .48, .51]: _bar(D, Vector3(0, .174, z), .046, .008, .010, .001)
-	for i in 7: for x in [-1, 1]: _bar(M, Vector3(.0375 * x, .143, -.012 + i * .014), .004, .058, .005, .001)
+	_bar(D, Vector3(0, .078, .175), .062, .05, .36, .008); _bar(M, Vector3(0, .101, .175), .058, .008, .37, .001); _rod(M, Vector3(0, .135, .30), .024, .44, 14); _rod(D, Vector3(0, .135, .5215), .015, .004, 12) # armação e cano
 	_bar(D, Vector3(0, -.055, -.035), .056, .105, .26, .014, -PI / 2 + .24); for x in [-1, 1]: _bar(W, Vector3(.029 * x, -.05, -.034), .012, .082, .19, .005, -PI / 2 + .24)
-	_bar(M, Vector3(0, -.19, -.068), .066, .116, .022, .01, -PI / 2 + .24)
 	_bar(D, Vector3(0, .008, .135), .018, .010, .10, .003); _bar(D, Vector3(0, .032, .186), .018, .060, .010, .003); _bar(M, Vector3(0, .032, .125), .012, .044, .012, .003, .3) # guarda e gatilho
-	_bar(M, Vector3(0, .175, -.045), .020, .040, .026, .005, -.5) # cão
+	_bar(M, Vector3(0, .150, -.050), .020, .040, .026, .005, -.5) # cão
+	_rod(M, Vector3(0, .038, .30), .019, .13, 10); _rod(G, Vector3(0, .038, .368), .013, .006, 10)
+	var b := _st(); D = b[0]; M = b[1]; W = b[2]; G = b[3] # ferrolho
+	_bar(D, Vector3(0, .140, .205), .074, .082, .47, .018); _bar(M, Vector3(0, .187, .205), .034, .012, .45, .003); _bar(M, Vector3(0, .118, .205), .0765, .008, .44, .001); _rod(M, Vector3(0, .135, .462), .034, .050, 14); for z in [.45, .47]: _bar(D, Vector3(0, .174, z), .046, .008, .010, .001)
+	for i in 7: for x in [-1, 1]: _bar(M, Vector3(.0375 * x, .143, -.012 + i * .014), .004, .058, .005, .001)
 	_bar(G, Vector3(0, .203, .415), .009, .022, .020, .002); for x in [-1, 1]: _bar(D, Vector3(.021 * x, .203, .0), .016, .026, .022, .003); _bar(G, Vector3(.021 * x, .208, -.012), .006, .008, .004, .001)
 	for i in 4: for x in [-1, 1]: _bar(G, Vector3(.0375 * x, .146, .14 + i * .062), .003, .030 - .004 * (i % 2), .012, .001); _bar(G, Vector3(.0375 * x, .146, .155 + i * .062), .003, .006, .024, .001) # runas
-	_rod(M, Vector3(0, .038, .30), .019, .13, 10); _rod(G, Vector3(0, .038, .368), .013, .006, 10); return _end(a)
+	_bar(M, Vector3(.0372, .150, .075), .003, .030, .060, .001) # janela de ejeção
+	var c := _st(); _bar(c[1], Vector3(0, -.06, -.037), .040, .072, .25, .008, -PI / 2 + .24); _bar(c[1], Vector3(0, -.19, -.068), .066, .116, .022, .01, -PI / 2 + .24); _rod(c[3], Vector3(0, .075, .005), .012, .03, 8) # pente
+	return _end(a) + _end(b) + _end(c)
 
 static func _shotgun() -> Array:
 	var a := _st(); var D: SurfaceTool = a[0]; var M: SurfaceTool = a[1]; var W: SurfaceTool = a[2]; var G: SurfaceTool = a[3]
-	for x in [-.040, .040]:
-		_rod(M, Vector3(x, .13, .52), .038, .86, 16); _rod(D, Vector3(x, .13, .952), .028, .004, 14); for z in [.90, .36]: _rod(D, Vector3(x, .13, z), .0425, .022, 16)
-		_bar(M, Vector3(x * .9, .195, -.035), .018, .046, .024, .005, -.6)
-	_bar(D, Vector3(0, .170, .52), .018, .014, .84, .003); _bar(G, Vector3(0, .184, .92), .010, .018, .014, .003)
-	_bar(M, Vector3(0, .118, .04), .118, .112, .20, .022); _bar(D, Vector3(0, .118, .04), .121, .05, .15, .004); _bar(W, Vector3(0, .075, .40), .088, .056, .34, .020, 0, .8)
+	for x in [-.040, .040]: _bar(M, Vector3(x * .9, .195, -.035), .018, .046, .024, .005, -.6)
+	_bar(M, Vector3(0, .118, .04), .118, .112, .20, .022); _bar(D, Vector3(0, .118, .04), .121, .05, .15, .004)
 	_bar(W, Vector3(0, .0, -.085), .054, .088, .20, .018, -PI / 2 + .75, .85); _bar(M, Vector3(0, -.078, -.157), .050, .080, .018, .012, -PI / 2 + .75) # cano serrado: só a empunhadura
 	_bar(D, Vector3(0, .018, .05), .018, .010, .13, .003); _bar(D, Vector3(0, .042, .112), .018, .05, .010, .003); for z in [.03, .065]: _bar(M, Vector3(0, .042, z), .010, .040, .010, .003, .3)
-	for i in 4: _rod(M, Vector3(.073, .118, -.02 + i * .038), .001, .001, 6); _bar(G, Vector3(.0625, .118, -.018 + i * .038), .012, .062, .024, .005); _bar(M, Vector3(.0635, .082, -.018 + i * .038), .014, .014, .026, .003)
-	return _end(a)
+	for i in 4: _rod(M, Vector3(.073, .118, -.02 + i * .038), .001, .001, 6); _bar(W, Vector3(.0625, .118, -.018 + i * .038), .012, .062, .024, .005); _bar(G, Vector3(.0690, .118, -.018 + i * .038), .002, .040, .008, .0005); _bar(M, Vector3(.0635, .082, -.018 + i * .038), .014, .014, .026, .003)
+	var b := _st(); D = b[0]; M = b[1]; W = b[2]; G = b[3] # canos: dobram para baixo na recarga
+	for x in [-.040, .040]:
+		_rod(M, Vector3(x, .13, .54), .038, .82, 16); _rod(D, Vector3(x, .13, .952), .028, .004, 14); _rod(D, Vector3(x, .13, .129), .030, .004, 14); for z in [.90, .36]: _rod(D, Vector3(x, .13, z), .0425, .022, 16)
+	_bar(D, Vector3(0, .170, .54), .018, .014, .80, .003); _bar(G, Vector3(0, .184, .92), .010, .018, .014, .003); _bar(W, Vector3(0, .075, .40), .088, .056, .34, .020, 0, .8)
+	return _end(a) + _end(b)

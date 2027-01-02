@@ -26,6 +26,20 @@ func _ready() -> void:
 			await _w(.01 * int(q[1].trim_prefix("hit"))); print("RECUO ", q[0], " ", at.distance_to(f.global_position), " m, dano ", hp - f.hp); _save(out); return
 		if ex: f.stun = 99; await _w(1.1); var z: Vector3 = f.center() - p.cam.global_position; p.yaw = atan2(-z.x, -z.z); p.pitch = atan2(z.y, Vector2(z.x, z.z).length()); f.weak = true; f.weak_t = 9; f.can_capture = true; await _w(.1); p.rites.purify(); await _w(3.0); _save(out); return
 		await _w(float(q[1]) if q.size() > 1 else 2.2); _save(out); return
+	if k.begins_with("v_"): # v_<arma>-<o que>[-centésimos]: a arma nas mãos
+		var q := k.trim_prefix("v_").split("-"); Game.weapon_lv.shotgun = 1; Game.weapon = q[0]; p.model.set_gun(q[0]); p.ammo = p.wdata().clip; var c := m.mansion.center(m.mansion.start); p.snap(c + Vector3(0, 0, 4), 0); m.haunt_t = 999; Game.opt.autofire = false; await _w(4.0); var wt := .01 * int(q[2]) if q.size() > 2 else .5; m.hud.visible = false
+		match q[1]:
+			"run": p.cmd.move = Vector2(0, -1); await _w(wt)
+			"walk": p.cmd.move = Vector2(0, -.6); await _w(wt)
+			"fire": p.combat_t = 2; await _w(.4); p._fire(); await _w(wt)
+			"rel": p.combat_t = 9; p.ammo = 0; p._reload(); await _w(wt)
+			"hold": p.combat_t = 9; await _w(.6)
+			"wall": p.combat_t = 9; p.yaw = PI / 2; p.snap(c + Vector3(-5.2, 0, 1.5), PI / 2); await _w(.6)
+			"holes": p.combat_t = 9; p.snap(c + Vector3(-3.2, 0, 1.5), PI / 2); for i in 5: p.yaw = PI / 2 + randf_range(-.12, .12); p.pitch = randf_range(-.1, .2); await _w(.25); p._fire()
+			"blink": p._blink(Vector3.ZERO); await _w(wt)
+			"burst": p._burst(); await _w(wt)
+			"dodge": p.cmd.move = Vector2(1, 0); p.cmd.dodge = true; await _w(wt)
+		_save(out); return
 	if k.begins_with("g_"): # g_<id>[-pose]: retrato de corpo inteiro, sem HUD nem cristal na frente
 		var q := k.trim_prefix("g_").rsplit("-", true, 1); var rk: Vector2i = m.mansion.rooms.keys().filter(func(x): return not x in m.mansion.seals and x != m.mansion.start and x != m.mansion.boss)[0]; var c := m.mansion.center(rk); p.snap(c + Vector3(0, 0, 2.6), 0); await _w(3.0); m.haunt_t = 999; Game.opt.autofire = false
 		var f := m.spawn(q[0], c + Vector3(0, 0, -.5), c, 5); m.hud.visible = false; p.cam.cull_mask &= ~(1 << 11); f.stun = 99; await _w(1.1); f.rotation.y = .35; if q.size() > 1: f.body.set_process(true); if f is Wraith: f._pose(q[1], 0) 
@@ -47,17 +61,17 @@ func _ready() -> void:
 		"sc_back": p.snap(m.mansion.center(m.mansion.seals[1]) + Vector3(.5, 0, 4), 0); await _w(.5); m.scares.ghost("observer", m.mansion.center(m.mansion.seals[1]) + Vector3(.3, 0, -8.5), "idle"); await _w(.6)
 		"sc_fourth": m.scares._fourth(); m.hud.fourth = "save"; await _w(2.1)
 		"demon": p.snap(m.mansion.center(m.mansion.seals[1]) + Vector3(.5, 0, 4), 0); await _w(.5); p.add_corruption(100); await _w(.45)
-		"choke", "lift", "push", "purify", "purify1", "purify2", "purify3", "ash", "fail", "fail2", "miss", "flash", "flash2", "trap", "pola", "dome", "fire", "reload", "dead", "haunt", "pure":
+		"choke", "lift", "push", "purify", "purify1", "purify2", "purify3", "ash", "ash2", "fail", "fail2", "miss", "flash", "flash2", "trap", "pola", "dome", "fire", "reload", "dead", "haunt", "pure":
 			var rk: Vector2i = m.mansion.rooms.keys().filter(func(x): return not x in m.mansion.seals and x != m.mansion.start and x != m.mansion.boss)[0]; var c := m.mansion.center(rk); p.snap(c + Vector3(.4 if k in ["choke", "lift"] else 1.9, 0, 2.6), 0); await _w(3.5); Game.opt.autofire = false; m.haunt_t = 999
 			if k == "salt": Game.weapon_lv.shotgun = 1; Game.weapon = "shotgun"
 			var f := m.spawn("bride" if k in ["lift", "salt", "pure", "fail", "fail2", "flash", "flash2", "trap", "pola"] else "observer", c + Vector3(1.1, 0, -1.6), c, 5); m.hud.toasts.clear(); await _w(1.0); f.tk = 99; f.spawn_t = 0
 			if k in ["choke", "lift", "push"]:
 				f.tk_kind = k; f.go("seize"); f.line = Tether.new(); f.add_child(f.line); p.look_idle = 1; await _w(.8 if k == "push" else 2.2)
-			elif k.begins_with("purify") or k in ["ash", "fail", "fail2", "miss"]:
+			elif k.begins_with("purify") or k in ["ash", "ash2", "fail", "fail2", "miss"]:
 				f.stun = 99; await _w(.1)
 				if k != "miss": var q: Vector3 = f.center() - p.cam.global_position; p.yaw = atan2(-q.x, -q.z); p.pitch = atan2(q.y, Vector2(q.x, q.z).length()); await _w(.15)
 				else: p.yaw += .9; await _w(.15)
-				p.rites.purify(); await _w({ purify = 1.0, purify1 = 1.5, purify2 = 2.3, purify3 = 3.2, ash = 4.7, fail = 2.3, fail2 = 2.85, miss = .25 }[k])
+				p.rites.purify(); await _w({ purify = 1.0, purify1 = 1.5, purify2 = 2.3, purify3 = 3.2, ash = 4.15, ash2 = 4.9, fail = 2.3, fail2 = 2.85, miss = .25 }[k])
 			elif k in ["flash", "flash2", "trap", "pola"]:
 				Game.known.bride = true; f.stun = 99; await _w(.1); var q: Vector3 = f.center() - p.cam.global_position; p.yaw = atan2(-q.x, -q.z); p.pitch = atan2(q.y, Vector2(q.x, q.z).length()); await _w(.15); p.rites.photo(); await _w(.7 if k != "flash" else .6)
 				if k != "flash": RenderingServer.render_loop_enabled = true; await _w(.2); RenderingServer.render_loop_enabled = false; await _w({ flash2 = .1, trap = .65, pola = 3.0 }[k])

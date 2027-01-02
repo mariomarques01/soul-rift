@@ -26,6 +26,32 @@ func _ready() -> void:
 	core = Mats.sphere(.030, Mats.glow(Game.COL.tech, 2.6), Vector3(.072, -.135, .036), w); core_light = Mats.omni(Game.COL.tech, .5, 1.6, Vector3(.16, -.13, .04), w); var chip := Mats.box(Vector3(.036, .054, .01), Mats.glow(Game.COL.tech, 1.7), Vector3(.075, .18, .150), null); body.attach("chest", chip)
 	set_gun(Game.weapon)
 
+# ---- primeira pessoa: a arma tem lugar próprio e as mãos a seguram
+var slide: Node3D
+var mag: Node3D
+var hinge: Node3D
+var kind := "pistol"
+var hold_r := 1.0          # quanto cada mão obedece à arma (1) ou à pose (0)
+var hold_l := 1.0
+const SEAT := Vector3(.028, -.088, .012)
+## `at`: a arma no mundo; `lh`: para onde vai a mão esquerda em relação a ela.
+func solve(dt: float, at: Transform3D, lh: Vector3, lr: Basis) -> void:
+	body._process(dt); var sk := body.skel; var g := sk.global_transform.affine_inverse() * at
+	_reach(".r", g * Transform3D(Basis(Vector3.RIGHT, PI / 2), SEAT).affine_inverse(), hold_r, Vector3(-.45, -1, -.35))
+	_reach(".l", g * Transform3D(lr, lh), hold_l, Vector3(.5, -1, -.25))
+	gun.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2), SEAT)
+func _reach(s: String, to: Transform3D, w: float, pole: Vector3) -> void:
+	var sk := body.skel; var b := body.bones; var up: int = b["arm" + s]; sk.set_bone_pose_position(up, sk.get_bone_rest(up).origin); if w <= 0: return
+	var q0 := [sk.get_bone_pose_rotation(up), sk.get_bone_pose_rotation(b["fore" + s]), sk.get_bone_pose_rotation(b["hand" + s])]; var par := sk.get_bone_global_pose(sk.get_bone_parent(up)); var pq := par.basis.get_rotation_quaternion()
+	var va: Vector3 = sk.get_bone_rest(b["fore" + s]).origin; var vb: Vector3 = sk.get_bone_rest(b["hand" + s]).origin; var a := va.length(); var c := vb.length(); var j := par * sk.get_bone_rest(up).origin; var d := to.origin - j; var far := d.length() - (a + c) * .97
+	if far > 0: j += d.normalized() * far * w; sk.set_bone_pose_position(up, par.affine_inverse() * j); d = to.origin - j # o ombro acompanha o alcance
+	var D := clampf(d.length(), .08, (a + c) * .998); var n := d.normalized(); var x := (a * a - c * c + D * D) / (2 * D); var k := (pole - n * pole.dot(n)).normalized() * sqrt(maxf(0, a * a - x * x)) + n * x
+	var q1 := Quaternion(va.normalized(), k.normalized()); var q2 := Quaternion(vb.normalized(), (n * D - k).normalized()); var q3 := to.basis.get_rotation_quaternion()
+	# o antebraço acompanha metade do giro do punho
+	var ax := (n * D - k).normalized(); var rel := q3 * (q2.inverse()); var tw := Quaternion.IDENTITY; var v := Vector3(rel.x, rel.y, rel.z).dot(ax); var tl := sqrt(v * v + rel.w * rel.w); if tl > .01: tw = Quaternion(ax.x * v / tl, ax.y * v / tl, ax.z * v / tl, rel.w / tl)
+	q2 = Quaternion.IDENTITY.slerp(tw, .5) * q2
+	sk.set_bone_pose_rotation(up, (q0[0] as Quaternion).slerp(pq.inverse() * q1, w)); sk.set_bone_pose_rotation(b["fore" + s], (q0[1] as Quaternion).slerp(q1.inverse() * q2, w)); sk.set_bone_pose_rotation(b["hand" + s], (q0[2] as Quaternion).slerp(q2.inverse() * q3, w))
+
 func set_layer(l: int) -> void:
 	for m in find_children("*", "VisualInstance3D", true, false): if m is GeometryInstance3D: m.layers = l; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 ## Visto pelos próprios olhos: só braços e arma, e fora do espelho.
@@ -33,7 +59,7 @@ var fp := false
 var straight := 0.0
 static var _cutm := {}
 func first_person() -> void:
-	fp = true; set_gun(Game.weapon); set_layer(1 << 11); var keep := {}; for b in ["arm.l", "arm.r", "fore.l", "fore.r", "hand.l", "hand.r"]: keep[body.skel.get_bone_name(body.bones[b])] = b.begins_with("arm")
+	fp = true; set_gun(Game.weapon); body.set_process(false); var keep := {}; for b in ["arm.l", "arm.r", "fore.l", "fore.r", "hand.l", "hand.r"]: keep[body.skel.get_bone_name(body.bones[b])] = b.begins_with("arm")
 	for m: MeshInstance3D in body.skel.find_children("*", "MeshInstance3D", true, false):
 		if m.skin == null or not m.mesh is ArrayMesh: continue
 		if not _cutm.has(m.mesh): _cutm[m.mesh] = _cut(m.mesh, m.skin, body.skel, keep)
@@ -73,7 +99,8 @@ static func _cut(src: ArrayMesh, skin: Skin, sk: Skeleton3D, keep: Dictionary) -
 
 func set_gun(id: String) -> void:
 	for c in gun.get_children(): c.free()
-	var g: Node3D = Guns.make(id); g.scale = Vector3.ONE * (.62 if fp else .68); gun.add_child(g); muzzle = g.get_node("Muzzle")
+	var g: Node3D = Guns.make(id); g.scale = Vector3.ONE * (.62 if fp else .68); gun.add_child(g); muzzle = Guns.muzzle(g); slide = g.get_node_or_null("Slide"); mag = g.get_node_or_null("Mag"); hinge = g.get_node_or_null("Break"); kind = id
+	if fp: set_layer(1 << 11)
 
 func shot(n: String, sp := 1.0) -> void:
 	acts[n] = [0.0, LEN[n] / maxf(.1, sp)]

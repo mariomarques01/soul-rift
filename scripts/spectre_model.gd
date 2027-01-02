@@ -16,14 +16,25 @@ var stiff := 70.0
 var gait: Gait             # passos, voo e tecido
 var human := false         # sem espasmos nem tremor de espectro
 static var _res := {}
+var root: Node3D           # o modelo: balança com os golpes sem mexer na posição de jogo
+var mi: MeshInstance3D
+var rock := Vector3.ZERO   # inclinação do golpe (x para trás, z de lado) e recuo (y)
+var rockv := Vector3.ZERO
+var wa := PackedVector4Array([Vector4(0, 0, 0, 1), Vector4(0, 0, 0, 1), Vector4(0, 0, 0, 1), Vector4(0, 0, 0, 1)])
+var wv := PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])
+var wi := 0
+var jolt := 0.0
+## Fogo da purificação, 0 a 1, dos pés à cabeça.
+func pyre(k: float, h: float) -> void:
+	for m in [mat, pre]: if m: m.set_shader_parameter("pyre", k); m.set_shader_parameter("tall", h)
 
 static func make(n: String, params: Dictionary) -> SpectreModel:
 	var s := SpectreModel.new(); if not _res.has(n): _res[n] = load("res://assets/spectres/%s.glb" % n)
-	var m: Node3D = _res[n].instantiate(); s.add_child(m); s.skel = m.find_children("*", "Skeleton3D", true, false)[0]; var gh := not n in SOLID; s.mat = Mats.shader("ghost" if gh else "spectre", params)
+	var m: Node3D = _res[n].instantiate(); s.add_child(m); s.root = m; s.skel = m.find_children("*", "Skeleton3D", true, false)[0]; var gh := not n in SOLID; s.mat = Mats.shader("ghost" if gh else "spectre", params)
 	if gh: s.pre = Mats.shader("ghost_depth", { fade_h = params.get("fade_h", 0.0) }); s.pre.render_priority = -1; s.pre.next_pass = s.mat
 	var tx := "res://assets/spectres/%s_skin" % n
 	if ResourceLoader.exists(tx + ".png"): s.mat.set_shader_parameter("use_tex", 1.0); s.mat.set_shader_parameter("skin_tex", load(tx + ".png")); if ResourceLoader.exists(tx + "_n.png"): s.mat.set_shader_parameter("skin_n", load(tx + "_n.png")); s.mat.set_shader_parameter("fabric_n", load("res://assets/spectres/fabric_n.png")); s.mat.set_shader_parameter("lace_tex", load("res://assets/spectres/lace.png"))
-	for i: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false): i.material_override = s.pre if gh else s.mat; i.extra_cull_margin = 1.5
+	for i: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false): i.material_override = s.pre if gh else s.mat; i.extra_cull_margin = 1.5; s.mi = i
 	for b in s.skel.get_bone_count(): var k := s.skel.get_bone_name(b).replace("_", "."); s.bones[k] = b; s.cur[k] = Vector3.ZERO; s.vel[k] = Vector3.ZERO
 	if Gait.has(n): s.gait = Gait.new(s, n)
 	return s
@@ -44,8 +55,19 @@ func set_pose(p: Dictionary, k := 70.0) -> void:
 ## Pose já completa para os dois lados (Hunter).
 func set_raw(p: Dictionary, k: float) -> void: stiff = k; pose = p
 
+## Abre um buraco de bala na direção do tiro; fecha sozinho em cerca de um segundo.
+func wound(at: Vector3, dir: Vector3, r: float) -> void:
+	if mi == null: return
+	var iv := mi.global_transform.affine_inverse(); var p := iv * at; var d := (iv.basis * dir).normalized(); wa[wi] = Vector4(p.x, p.y, p.z, 0); wv[wi] = Vector4(d.x, d.y, d.z, r); wi = (wi + 1) % 4; for m in [mat, pre]: if m: m.set_shader_parameter("w_dir", wv); m.set_shader_parameter("w_n", 4)
+## Idade dos furos e chiado do corpo. Chamado pelo fantasma, mesmo congelado.
+func heal(dt: float) -> void:
+	if jolt <= 0 and wa[0].w >= 1 and wa[1].w >= 1 and wa[2].w >= 1 and wa[3].w >= 1: return
+	for i in 4: wa[i].w = minf(1, wa[i].w + dt * .95)
+	jolt = move_toward(jolt, 0, dt * 5.5); for m in [mat, pre]: if m: m.set_shader_parameter("w_at", wa); m.set_shader_parameter("jolt", jolt)
+
 ## Tranco de dor: tronco e cabeça vão para trás e os braços abrem; a mola traz de volta.
-func flinch(k: float, side := 0.0) -> void:
+func flinch(k: float, side := 0.0, back := 1.0) -> void:
+	rockv += Vector3(-2.6 * back, 2.2, -2.4 * side) * k; rockv = rockv.limit_length(5.5)
 	for b in bones:
 		var v := Vector3.ZERO
 		if b == "chest": v = Vector3(-300, 130 * side, -170 * side)
@@ -71,3 +93,4 @@ func _process(dt: float) -> void:
 			if b == "upper" or b == "chest" and bones.has("upper"): e *= .5
 		skel.set_bone_pose_rotation(bones[b], Quaternion.from_euler(e * PI / 180.0))
 	if gait: gait.solve(dt)
+	if not human: rockv += (-rock * 130.0 - rockv * 13.0) * dt; rock += rockv * dt; root.rotation = Vector3(rock.x, 0, rock.z); root.position.z = -rock.y * .8

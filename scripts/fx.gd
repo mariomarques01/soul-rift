@@ -15,7 +15,7 @@ var hitstop := 0.0
 ## Chamado por cada fase: recria o pool dentro dela, para morrer junto.
 func attach(parent: Node3D) -> void:
 	root = Node3D.new(); root.name = "Fx"; parent.add_child(root)
-	sparks.clear(); puffs.clear(); pi = 0; rings.clear(); lights.clear(); labels.clear(); beams.clear(); tw.clear(); shake = 0; hitstop = 0; Engine.time_scale = 1.0
+	jets.clear(); tracers.clear(); holes.clear(); shells.clear(); sparks.clear(); puffs.clear(); pi = 0; rings.clear(); lights.clear(); labels.clear(); beams.clear(); tw.clear(); shake = 0; hitstop = 0; Engine.time_scale = 1.0
 	var pm := QuadMesh.new(); pm.size = Vector2(0.16, 0.16)
 	var mt := Mats.shader("ring", { mode = 3, color = Color.WHITE, power = 2.0 })
 	for i in 20:
@@ -54,8 +54,85 @@ func _next(k: String, a: Array):
 
 func spark(pos: Vector3, c: Color, size := 1.0, up := 0.0) -> void:
 	if not ok(): return
-	var p: CPUParticles3D = _next("s", sparks); p.global_position = pos; p.color = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2); p.scale_amount_min = .6 * clampf(size, .3, 1); p.scale_amount_max = 1.5 * clampf(size, .3, 1); p.initial_velocity_min = 1.5 * size; p.initial_velocity_max = 7.0 * size; p.gravity = Vector3(0, -3.0 + up * 8.0, 0)
+	var p: CPUParticles3D = _next("s", sparks); p.global_position = pos; p.color = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2); p.scale_amount_min = .6 * clampf(size, .3, 1); p.scale_amount_max = 1.5 * clampf(size, .3, 1); p.initial_velocity_min = 1.5 * size; p.initial_velocity_max = 7.0 * size; p.gravity = Vector3(0, -3.0 + up * 8.0, 0); p.direction = Vector3.UP; p.spread = 180
 	p.reset_physics_interpolation(); p.restart(); p.emitting = true
+
+## Jato dirigido: faíscas que saem de um impacto.
+var jets: Array[CPUParticles3D] = []
+var ji := 0
+func jet(pos: Vector3, d: Vector3, c: Color, size := 1.0, open := 26.0) -> void:
+	if not ok(): return
+	if jets.size() < 10: # riscos finos que voam de ponta
+		var q := CPUParticles3D.new(); var b := BoxMesh.new(); b.size = Vector3(.006, .085, .006); q.mesh = b; q.one_shot = true; q.emitting = false; q.explosiveness = .96; q.amount = 9 if Game.opt.quality == 0 else 16; q.lifetime = .38; q.particle_flag_align_y = true; q.damping_min = 4; q.damping_max = 9; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var v := Curve.new(); v.add_point(Vector2(0, 1)); v.add_point(Vector2(1, 0)); q.scale_amount_curve = v
+		var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.vertex_color_use_as_albedo = true; q.material_override = m; root.add_child(q); jets.append(q); ji = jets.size() - 1
+	else: ji = (ji + 1) % jets.size()
+	var p := jets[ji]; p.global_position = pos; p.color = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2); p.scale_amount_min = .4 * size; p.scale_amount_max = 1.5 * size; p.initial_velocity_min = 2.0 * size + 1.0; p.initial_velocity_max = 11.0 * size + 1.5; p.gravity = Vector3(0, -8, 0); p.direction = d; p.spread = open; p.reset_physics_interpolation(); p.restart(); p.emitting = true
+
+# ---- a bala: rastro, furo, estouro, cápsula
+var tracers: Array = []
+var holes: Array = []
+var shells: Array = []
+var ti := 0
+var hi := 0
+var ci := 0
+func _sfxq(mode: int, par: Node, me: Mesh) -> Array:
+	var m := Soulfx.mat(mode, Color.WHITE); var n := Mats.mesh(me, m, Vector3.ZERO, par); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; n.visible = false; return [n, m]
+## Bala visível: um risco branco que cruza o ar e deixa um fio de fumaça.
+func tracer(a: Vector3, b: Vector3, c: Color, w := .05) -> void:
+	var cam := get_viewport().get_camera_3d(); var d := b - a; var L := d.length(); if not ok() or cam == null or L < .5: return
+	if tracers.size() < 18: tracers.append(_sfxq(9, root, Mats.quad())); ti = tracers.size() - 1
+	else: ti = (ti + 1) % tracers.size()
+	var n: MeshInstance3D = tracers[ti][0]; var m: ShaderMaterial = tracers[ti][1]; var x := d / L; var y := x.cross(cam.global_position - (a + b) / 2).normalized(); if y.length() < .5: return
+	n.global_transform = Transform3D(Basis(d / 2, y * w, x.cross(y)), (a + b) / 2); m.set_shader_parameter("c1", c); m.set_shader_parameter("c2", c.lerp(Color(.6, .68, .8), .6) * .5); m.set_shader_parameter("seed", randf() * 9); m.set_shader_parameter("prog", .25); n.visible = true
+	var t := _tween(n); t.tween_method(func(v): m.set_shader_parameter("prog", v), .25, 1.0, clampf(L / 130.0, .035, .16)); t.tween_method(func(v): m.set_shader_parameter("prog", v), 1.01, 2.0, .34); t.tween_callback(n.hide)
+## Furo na parede: borda em brasa que esfria, lascas e poeira.
+func hole(at: Vector3, nm: Vector3, c: Color, size := .11, full := true) -> void:
+	if not ok(): return
+	var cap := 16 if Game.opt.quality == 0 else 32
+	if holes.size() < cap: holes.append(_sfxq(10, root, Mats.quad())); hi = holes.size() - 1
+	else: hi = (hi + 1) % holes.size()
+	var n: MeshInstance3D = holes[hi][0]; var m: ShaderMaterial = holes[hi][1]; var u := nm.cross(Vector3.UP if absf(nm.y) < .9 else Vector3.RIGHT).normalized(); var s := size * randf_range(.8, 1.25); n.global_transform = Transform3D(Basis(u, nm.cross(u), nm).rotated(nm, randf() * TAU) * s, at + nm * (.006 + .0006 * (hi % 8))); n.visible = true; m.set_shader_parameter("c1", c); m.set_shader_parameter("seed", randf() * 9); m.set_shader_parameter("power", 1.0)
+	var t := _tween(n); t.tween_method(func(v): m.set_shader_parameter("prog", v), 0.0, 1.0, .9); t.tween_interval(9); t.tween_method(func(v): m.set_shader_parameter("power", v), 1.0, 0.0, 1.5); t.tween_callback(n.hide)
+	if full: jet(at + nm * .03, nm, Color(1, .72, .4), .55, 42); Soulfx.face(root, Soulfx.SMOKE, at + nm * .12, Color(.26, .25, .25), Color(.10, .10, .10), .26, .7, 2.1, randf() * TAU)
+## Estouro de luz na pele do fantasma e ectoplasma que espirra por trás.
+func burst(at: Vector3, d: Vector3, c: Color, size: float, dur := .16) -> void:
+	if not ok(): return
+	var cam := get_viewport().get_camera_3d(); var m := Soulfx.mat(11, c, Color.BLACK, .15, 1.3); var n := Soulfx.quad(root, m); n.global_position = at - d * .12; if cam: n.global_basis = cam.global_basis.rotated(cam.global_basis.z, randf() * TAU)
+	n.scale = Vector3.ONE * size; var t := n.create_tween(); t.tween_method(func(v): m.set_shader_parameter("prog", v), .15, 1.0, dur).set_ease(Tween.EASE_OUT); t.tween_callback(n.queue_free)
+## Feixes de luz que descem do alto. Devolve [nó, material]: quem chama controla `prog` e `power`.
+func rays(at: Vector3, c: Color, w: float, h: float, par: Node = null) -> Array:
+	var m := Soulfx.mat(12, c, Color.BLACK, 0.0, 0.0); m.set_shader_parameter("upright", true); var n := Soulfx.quad(par if par else root, m); n.scale = Vector3(w, h / 2, 1); n.global_position = at + Vector3.UP * h / 2; n.extra_cull_margin = 4; return [n, m]
+## A alma liberta: a silhueta de luz se solta do corpo, cresce e sobe.
+func ascend(src: SpectreModel, at: Vector3) -> void:
+	var low := Soulfx.low(); motes_up(at, Color(1, .82, .42), 2.2)
+	for i in (1 if low else 2):
+		var g := afterimage(src, Color(1, .86, .5), 1.9 + i * .3); if g == null: return
+		var mt: StandardMaterial3D = g.material_override; mt.albedo_color = Color(1, .80, .42, .34 - .14 * i); var w := g.create_tween().set_parallel(); var y := g.global_position; w.tween_property(g, "global_position", y + Vector3.UP * (2.6 + .7 * i), 2.1 + i * .3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD); w.tween_property(g, "scale", g.scale * Vector3(.72 + .5 * i, 1.28, .72 + .5 * i), 2.1)
+func motes_up(at: Vector3, c: Color, dur: float, r := .7) -> CPUParticles3D:
+	return Soulfx.motes(root, at, c, 60, Vector2(.045, .045), { lifetime = dur, explosiveness = .25, emission_sphere_radius = r, spread = 24.0, initial_velocity_min = .5, initial_velocity_max = 2.4, gravity = Vector3(0, .9, 0), damping_min = .2, damping_max = .6, tangential_accel_min = -1.5, tangential_accel_max = 1.5 })
+## Riscos que passam pelos lados do rosto: velocidade.
+func rush(c: Color, n := 12, far := 7.0) -> void:
+	var cam := get_viewport().get_camera_3d(); if cam == null: return
+	var b := cam.global_basis
+	for i in n: var a := TAU * i / n + randf() * .5; var r := (b.x * cos(a) * 1.25 + b.y * sin(a) * .8) * randf_range(.7, 1.5); tracer(cam.global_position - b.z * far * randf_range(.7, 1.0) + r * 1.3, cam.global_position + b.z * .3 + r, c, randf_range(.015, .035))
+## Cápsula ou pente: cai, quica e fica um pouco no chão.
+static var _shell: Array = []
+func shell(at: Vector3, v: Vector3, kind: int, floor_y: float, b := Basis.IDENTITY) -> void:
+	if not ok(): return
+	if _shell.is_empty():
+		var c := CylinderMesh.new(); c.top_radius = .0062; c.bottom_radius = .0066; c.height = .024; c.radial_segments = 8; c.rings = 1; var g := CylinderMesh.new(); g.top_radius = .013; g.bottom_radius = .0135; g.height = .055; g.radial_segments = 10; g.rings = 1; var k := BoxMesh.new(); k.size = Vector3(.026, .13, .044); _shell = [[c, Mats.solid(Color(.80, .62, .28), .3, .8)], [g, Mats.solid(Color(.62, .10, .07), .5, .1)], [k, Mats.solid(Color(.20, .21, .24), .4, .7)]]
+	var q := {}; if shells.size() < 14: q.n = Mats.mesh(_shell[0][0], null, Vector3.ZERO, root); q.n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; q.n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; shells.append(q)
+	else: ci = (ci + 1) % shells.size(); q = shells[ci]
+	var n: MeshInstance3D = q.n; n.mesh = _shell[kind][0]; n.material_override = _shell[kind][1]; n.visible = true; n.global_transform = Transform3D(b, at); q.v = v; q.w = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * (4.0 if kind == 2 else 17.0); q.t = 0.0; q.y = floor_y + [.007, .014, .02][kind]; q.b = 0
+func _shells(dt: float) -> void:
+	for q in shells:
+		var n: MeshInstance3D = q.n; if not n.visible: continue
+		q.t += dt; if q.t > 7: n.visible = false; continue
+		if q.b > 3: continue
+		q.v.y -= 9.8 * dt; n.global_position += q.v * dt; var w: Vector3 = q.w; if w.length() > .2: n.global_basis = n.global_basis.rotated(w.normalized(), w.length() * dt)
+		if n.global_position.y < q.y:
+			n.global_position.y = q.y; q.b += 1; q.v = Vector3(q.v.x * .5, -q.v.y * .36, q.v.z * .5); q.w *= .5; if q.b == 1: Sfx.at("shell", n.global_position, .5, randf_range(.9, 1.15))
+			if q.b > 3: n.global_basis = Basis(Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized(), PI / 2)
 
 ## Clarão do disparo: estrela irregular que dura um piscar.
 var mzl: Sprite3D
@@ -191,6 +268,7 @@ func kick(v: float) -> void: if Game.opt.shake: shake = minf(1.0, maxf(shake, v)
 func stop(d: float) -> void: hitstop = maxf(hitstop, d); Engine.time_scale = 0.08
 
 func _process(dt: float) -> void:
+	if shells: _shells(dt)
 	shake = move_toward(shake, 0.0, dt * 2.6 / maxf(Engine.time_scale, 0.05))
 	if hitstop > 0.0:
 		hitstop -= dt / maxf(Engine.time_scale, 0.01)

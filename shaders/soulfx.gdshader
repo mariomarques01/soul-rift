@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode blend_premul_alpha, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 // Efeitos dos poderes de alma. Cor pré-multiplicada: o mesmo pincel acende (alfa 0) e escurece (alfa 1).
-// 0 corte, 1 chama, 2 vórtice, 3 casca, 4 rachadura, 5 raio, 6 olho, 7 garras, 8 fumaça
+// 0 corte, 1 chama, 2 vórtice, 3 casca, 4 rachadura, 5 raio, 6 olho, 7 garras, 8 fumaça, 9 rastro de bala, 10 furo na parede, 11 estouro, 12 raios de luz
 uniform int mode = 0;
 uniform vec3 c1 : source_color = vec3(1.0);
 uniform vec3 c2 : source_color = vec3(0.3);
@@ -53,6 +53,19 @@ void fragment(){
 	} else if (mode == 7) {
 		for (int i = 0; i < 4; i++) { float fi = float(i); float y = UV.y; float x = p.x - (fi - 1.5) * 0.42 - (y - 0.5) * 0.55 - 0.10 * sin(y * 3.0 + fi); float len = smoothstep(prog * 1.25, prog * 1.25 - 0.12, y + 0.06 * fi) * smoothstep(0.02, 0.2, y) * smoothstep(0.98, 0.6, y); float w = 0.085 * sin(3.1416 * clamp(y, 0.0, 1.0)) + 0.004; float n = noise(vec2(x * 30.0, y * 9.0 + fi * 5.0));
 			float cr = smoothstep(w, w * 0.25, abs(x) + n * 0.02) * len; c += mix(c1, vec3(1.0), 0.8) * cr * 1.7 + c1 * exp(-abs(x) * 13.0) * len * 0.6; a = max(a, cr * 0.4); }
+	} else if (mode == 9) { // prog 0..1: a bala voa; 1..2: o fio de fumaça se desmancha
+		float x = UV.x, y = p.y, fd = clamp(2.0 - prog, 0.0, 1.0); float hd = step(x, prog) * smoothstep(prog - 0.30, prog, x) * step(prog, 1.0); float wv = (noise(vec2(x * 9.0 + seed * 7.0, t * 1.2)) - 0.5) * (1.0 - fd) * 1.3;
+		float core = exp(-y * y * 60.0), glow = exp(-y * y * 9.0); float th = exp(-pow((y + wv) * 7.0, 2.0)) * (0.35 + 0.9 * noise(vec2(x * 16.0 - t * 2.0, seed))) * step(x, prog) * fd * fd;
+		c = (mix(c1, vec3(1.0), 0.75) * core * 2.8 + c1 * glow * 0.9) * hd * hd + c2 * th * 0.85; c *= smoothstep(0.0, 0.05, x) * smoothstep(1.0, 0.6, abs(y));
+	} else if (mode == 10) { // prog 0..1: a borda esfria
+		float r = length(p), an = atan(p.y, p.x); float n = noise(vec2(an * 2.5 + seed * 5.0, r * 3.0)) * 0.6 + noise(p * 7.0 + seed * 3.0) * 0.4; float hole = smoothstep(0.30, 0.20, r + (n - 0.5) * 0.24); float ray = pow(noise(vec2(an * 5.0 + seed * 9.0, 1.7)), 4.0) * smoothstep(0.95, 0.25, r); float dust = smoothstep(0.9, 0.2, r + (n - 0.5) * 0.6);
+		c = mix(c1, vec3(1.0, 0.85, 0.6), 0.5) * exp(-pow((r - 0.27 + (n - 0.5) * 0.2) * 9.0, 2.0)) * 2.4 * pow(1.0 - prog, 2.0) + vec3(0.10, 0.095, 0.09) * dust * (1.0 - hole) * 0.6; a = max(hole * 0.96, max(ray * 0.8, dust * 0.34));
+	} else if (mode == 11) { // estouro: agulhas de luz que se abrem
+		float r = length(p), an = atan(p.y, p.x) + seed; float s1 = pow(noise(vec2(an * 3.8 + 20.0, seed * 3.0)), 3.0), s2 = pow(noise(vec2(an * 9.0 + 40.0, seed)), 5.0); float ln = prog * (0.30 + 1.3 * s1 + 0.9 * s2); float nd = smoothstep(ln, ln * 0.35, r) * smoothstep(prog * prog * 0.75 - 0.15, prog * prog * 0.75 + 0.05, r + 0.16);
+		c = mix(c1, vec3(1.0), 0.65 * smoothstep(0.5, 0.0, r)) * nd * (1.4 + 2.2 * s1) * (1.25 - prog) + mix(c1, vec3(1.0), 0.6) * exp(-r * r * 42.0) * 2.6 * (1.0 - prog) + c1 * exp(-r * 4.5) * 0.7 * (1.0 - prog);
+	} else if (mode == 12) { // feixes que descem: dourado em cima, some embaixo
+		float y = UV.y, x = p.x * mix(0.55, 1.0, y) ; float n = noise(vec2(p.x * 5.5 / mix(0.35, 1.0, y) + seed * 4.0, t * 0.22)) * 0.6 + noise(vec2(p.x * 13.0 / mix(0.35, 1.0, y) - seed, -t * 0.35)) * 0.4; float ed = smoothstep(1.0, 0.25, abs(p.x) / mix(0.30, 1.0, y)); float f = pow(smoothstep(0.28, 0.85, n), 1.5) * ed * smoothstep(0.0, 0.12, y) * smoothstep(1.0, 0.72, y);
+		c = (c1 * f * 1.25 + mix(c1, vec3(1.0), 0.6) * exp(-pow(p.x / mix(0.10, 0.34, y), 2.0)) * 0.42 * smoothstep(0.0, 0.15, y) * smoothstep(1.0, 0.8, y)) * (0.35 + 0.65 * clamp(prog, 0.0, 1.0)) * step(1.0 - y, 2.0) * smoothstep(y - 0.05, y + 0.05, prog * 1.1);
 	} else {
 		float r = length(p); float n = fbm(p * 1.8 + vec2(seed * 3.0, -t * 0.55)); float s = smoothstep(0.15, 0.65, n * 1.5 - r * 0.95 + 0.10) * smoothstep(1.0, 0.7, r); c = c2 * s * 0.5 + c1 * s * (1.0 - s) * 1.5; a = s * 0.85;
 	}

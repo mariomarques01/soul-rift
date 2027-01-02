@@ -28,6 +28,8 @@ var sig: MeshInstance3D
 var sig_m: ShaderMaterial
 var halo: MeshInstance3D
 var halo_m: ShaderMaterial
+var ray: Array = []        # feixes do alto
+var dust: CPUParticles3D
 var shot_tex: Texture2D
 
 func _ready() -> void: add_child(line)
@@ -83,6 +85,7 @@ func purify() -> void:
 	if not f.big and (L > 3.5 or p.clear_line(g + Vector3.UP, g + d * 4.4 + Vector3.UP)): center = g + d * clampf(L, 3.5, 4.6)
 	sig_m = Mats.shader("ring", { mode = 7, color = GOLD, power = 1.7, prog = 0.0 }); sig = Mats.mesh(Mats.plane(), sig_m, Vector3.ZERO, p.mission); sig.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; sig.global_position = center + Vector3.UP * .07; sig.scale = Vector3(SIG_R, 1, SIG_R); sig.reset_physics_interpolation()
 	halo_m = Mats.shader("ring", { mode = 5, color = GOLD, power = 0.0, prog = 1.1 }); halo = Mats.mesh(Mats.plane(), halo_m, Vector3.ZERO, p.mission); halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; halo.global_position = center; halo.scale = Vector3(1.25, 1, 1.25)
+	ray = Fx.rays(center, GOLD, 1.9, 5.2, p.mission); dust = Soulfx.motes(p.mission, center, GOLD, 46, Vector2(.035, .035), { one_shot = false, explosiveness = 0.0, lifetime = 1.6, emission_shape = CPUParticles3D.EMISSION_SHAPE_RING, emission_ring_axis = Vector3.UP, emission_ring_radius = SIG_R * .95, emission_ring_inner_radius = .3, emission_ring_height = .1, spread = 8.0, initial_velocity_min = .7, initial_velocity_max = 2.2, gravity = Vector3(0, .6, 0), tangential_accel_min = .8, tangential_accel_max = 1.8 })
 	f.rite = "purify"; f.writhe = .15; f.spawn_t = 0; f._unline(); Fx.flash(p.model.core.global_position, GOLD, 5, 7, .5); Fx.flash(center + Vector3.UP * .4, GOLD, 7, 9, .7)
 ## Sem fantasma na mira, as correntes se perdem no ar.
 func _miss() -> void:
@@ -94,6 +97,7 @@ func _bind(dt: float) -> void:
 	p.iframe = maxf(p.iframe, .25); var boss := foe.big; var c := foe.center(); tickfx -= dt; spin += dt * (.5 + 2.2 * smoothstep(1.2, 3.2, t))
 	red = move_toward(red, 1.0 if broke and t > 1.55 else 0.0, dt * 2.2); var col := GOLD.lerp(BLOOD, red)
 	sig_m.set_shader_parameter("prog", minf(1.05, t / .6)); sig_m.set_shader_parameter("half_ang", spin); sig_m.set_shader_parameter("color", col); sig_m.set_shader_parameter("power", 1.5 + 1.0 * smoothstep(1.4, 3.3, t) + .25 * sin(t * 19) - red * (.9 if fmod(t, .13) < .05 else 0.0))
+	p.glow_hand(col, .8 + .2 * sin(t * 23)); if ray: ray[1].set_shader_parameter("prog", smoothstep(.35, 1.3, t)); ray[1].set_shader_parameter("c1", col); ray[1].set_shader_parameter("power", (.55 + .45 * smoothstep(1.2, 3.3, t)) * (1.0 - .8 * red) * smoothstep(.3, .6, t)); ray[0].global_position.x = foe.global_position.x; ray[0].global_position.z = foe.global_position.z
 	if not boss:
 		var k := smoothstep(.5, 1.5, t); var q := from.lerp(Vector3(center.x, from.y, center.z), k * k); foe.global_position = Vector3(q.x, foe.home.y + .38 * smoothstep(.7, 1.7, t) + .06 * sin(t * 23) * k, q.z); foe.writhe = lerpf(.15, 1.0, smoothstep(.6, 1.5, t))
 		var h := fmod(t * .75, 1.0); halo.global_position = Vector3(foe.global_position.x, foe.global_position.y + .2 + foe.height * .9 * h, foe.global_position.z); halo_m.set_shader_parameter("power", 1.1 * sin(PI * h) * smoothstep(1.2, 1.7, t)); halo_m.set_shader_parameter("color", col)
@@ -106,19 +110,20 @@ func _bind(dt: float) -> void:
 	if broke and t >= T_FAIL: _break()
 	elif not broke and t >= T_OK: _ashes()
 func _ashes() -> void:
-	var f := foe; var c := f.center(); Fx.pillar(center, GOLD * .55, .8, 6, .55); Fx.ring(center, GOLD, 5.5, .8, 1.8); Fx.flash(c, GOLD, 13, 14, .7); Fx.kick(.6); Fx.stop(.09); Sfx.play("burst", .5, 1.3); Sfx.at("ash", c, 1.5)
+	var f := foe; var c := f.center(); Fx.ring(center, GOLD, 5.5, .8, 1.8); Fx.burst(c, Vector3.ZERO, Color(1, .86, .5), f.height * 1.15, .42); Soulfx.shell(p.mission, c, GOLD, 2.6, .7); Soulfx.crack(p.mission, center, GOLD, 2.2, 2.6); Fx.flash(c, GOLD, 13, 14, .7); Fx.kick(.6); Fx.stop(.09); Sfx.play("burst", .5, 1.3); Sfx.at("ash", c, 1.5)
 	f.pure = true; f.die(false); _clear(1.5)
 ## O pacto da entidade é mais forte que a luz: o pentagrama racha e devolve a força.
 func _break() -> void:
 	var f := foe; var c := f.center(); var first: bool = not Game.known.get(f.id, false); Game.known[f.id] = true; Game.save_game()
 	for i in 5: Fx.beam(_star(i), _star(i) + Vector3(randf_range(-1.5, 1.5), randf_range(1, 2.6), randf_range(-1.5, 1.5)), BLOOD, .07, .5); Fx.spark(_star(i), BLOOD, 1.1, .6)
-	Fx.ring(center, BLOOD, 8, .6, 2.2); Fx.ring(center, Color(1, .5, .35), 4, .4, 1.6); Fx.flash(c, BLOOD, 15, 15, .7); Fx.kick(1); Fx.stop(.1); Fx.debris(f, 1.0); Sfx.cut("exorcism_1"); Sfx.cut("exorcism_2"); Sfx.play("glass", 1); Sfx.play("push", 1); Sfx.at("laugh" if f.id in ["bride", "imitador", "sem_rosto"] else "roar", c, 1.3, .8)
+	Soulfx.crack(p.mission, center, BLOOD, 3.4, 3.0); Soulfx.shell(p.mission, c, BLOOD, 3.6, .5); Soulfx.smoke(p.mission, center, Color(.38, .05, .04), 1.2, 7, 1.2, .55); Fx.ring(center, BLOOD, 8, .6, 2.2); Fx.ring(center, Color(1, .5, .35), 4, .4, 1.6); Fx.flash(c, BLOOD, 15, 15, .7); Fx.kick(1); Fx.stop(.1); Fx.debris(f, 1.0); Sfx.cut("exorcism_1"); Sfx.cut("exorcism_2"); Sfx.play("glass", 1); Sfx.play("push", 1); Sfx.at("laugh" if f.id in ["bride", "imitador", "sem_rosto"] else "roar", c, 1.3, .8)
 	f.rite = ""; f.global_position.y = f.home.y; f.go("recover"); f.stun = 1.0; f.tk = maxf(f.tk, 6); if f.mat: f.mat.set_shader_parameter("add_col", Vector3.ZERO)
 	var d := p.global_position - f.global_position; d.y = 0; p.knock = d.normalized() * 9; p.cam_kick = .2; p.dip = .4; p.hurt_fx = .6; p.iframe = .8; p.model.shot("thrown"); p.mission.hud.glitch = .5; p.mission.hud.sub[2] = 0.0
 	p.cds.purify = 4; p.cds.photo = 0; p.energy = maxf(p.energy, Game.POWERS.photo.cost); p.mission.hud.title("A PURIFICAÇÃO FALHOU", "%s: %s. Prenda com o FLASH." % [Game.ENTITIES[f.id].name, RESIST[f.id]] if first else RESIST[f.id] + ". Use o FLASH."); _clear(.25)
 func _clear(dur: float) -> void:
 	kind = ""; line.clear(); if is_instance_valid(foe) and foe.alive and foe.rite == "purify": foe.rite = ""; foe.global_position.y = foe.home.y
-	foe = null
+	foe = null; if is_instance_valid(dust): dust.emitting = false; dust.create_tween().tween_callback(dust.queue_free).set_delay(2)
+	dust = null; if ray: var rn: MeshInstance3D = ray[0]; var rm: ShaderMaterial = ray[1]; var rw := rn.create_tween(); rw.tween_method(func(v): rm.set_shader_parameter("power", v), float(rm.get_shader_parameter("power")) * (1.5 if dur > 1 else 1.0), 0.0, maxf(dur, .2)).set_ease(Tween.EASE_IN); rw.tween_callback(rn.queue_free); ray = []
 	for x in [[sig, sig_m], [halo, halo_m]]:
 		if not is_instance_valid(x[0]): continue
 		var n: MeshInstance3D = x[0]; var m: ShaderMaterial = x[1]; var w := n.create_tween(); w.tween_method(func(v): m.set_shader_parameter("power", v), float(m.get_shader_parameter("power")), 0.0, dur if n == sig else .2); w.tween_callback(n.queue_free)
@@ -176,7 +181,7 @@ func sanctuary() -> void:
 	if not ready_for("dome") or dome_t > 0: Sfx.play("deny", .5); return
 	_pay("dome"); p.release(true); p.iframe = maxf(p.iframe, .6); p.model.shot("dome"); Sfx.play("dome", 1, 1, 0); await get_tree().create_timer(.36, false).timeout
 	if p.dead or not is_inside_tree(): return
-	p.dip = .6; p.cam_kick = -.12
+	p.dip = .6; p.cam_kick = -.12; p.glow_hand(GOLD, 1.3); Soulfx.crack(p.mission, p.global_position - p.aim_back() * .6, GOLD, 2.4, 2.2); Fx.motes_up(p.global_position, GOLD, 1.8, 2.6); var ry := Fx.rays(p.global_position - p.aim_back() * 1.5, GOLD, 3.4, 5.0, p.mission); ry[1].set_shader_parameter("prog", 1.0); var rt: Tween = ry[0].create_tween(); rt.tween_method(func(v): ry[1].set_shader_parameter("power", v), 1.3, 0.0, 1.4); rt.tween_callback(ry[0].queue_free)
 	if is_instance_valid(dome): dome.queue_free()
 	dome_t = DOME_T; dome_hit = 0; dome_m = Mats.shader("dome", { color = GOLD, power = 1.0 }); dome = Mats.sphere(1, dome_m, Vector3.ZERO, p.mission); dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; dome.global_position = p.global_position; dome.scale = Vector3.ONE * .1; dome.reset_physics_interpolation()
 	dome.create_tween().tween_property(dome, "scale", Vector3.ONE * DOME_R, .35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); Fx.sigil(p.global_position, GOLD, DOME_R, DOME_T, 1.1); Fx.ring(p.global_position, Color.WHITE, 6, .6, 1.8); Fx.flash(p.global_position + Vector3.UP, GOLD, 10, 13, .6); Fx.kick(.55)
