@@ -21,11 +21,17 @@ func _save() -> void:
 	ok(Game.SOULS.size() == Game.ENTITIES.size() - 1 and Game.SOULS.keys().all(func(x): return Game.ENTITIES.has(x)), "toda espécie tem um poder"); var c0: Dictionary = Game.captured.duplicate()
 	Game.restore({ captured = { bruxa = 2, ceifador = 1, infernal = 1 }, souls = ["bruxa", "bruxa"] }); ok(Game.souls == ["bruxa", ""], "alma repetida sai"); Game.restore({ souls = ["devorador", 7] }); ok(Game.souls == ["", ""], "alma não capturada sai"); Game.restore({ souls = "x" }); ok(Game.souls == ["", ""], "almas corrompidas não quebram")
 	Game.restore({ captured = { bruxa = 2 } }); ok(Game.souls.size() == 2 and not "" in Game.souls, "save antigo já vem com almas equipadas"); Game.souls = ["bruxa", "ceifador"]; ok(not Game.equip_soul("infernal", false) and Game.equip_soul("infernal") and Game.souls == ["ceifador", "infernal"], "troca de alma"); ok(JSON.parse_string(JSON.stringify(Game.snapshot())).souls == ["ceifador", "infernal"], "almas salvas")
+	# fases: só para a frente, e a partida seguinte começa na última alcançada
+	Game.phase = 0; Game.reach(1); Game.reach(0); ok(Game.phase == 1, "fase não volta"); ok(int(JSON.parse_string(JSON.stringify(Game.snapshot())).phase) == 1, "fase salva"); Game.restore({ phase = 9.0 }); ok(Game.phase == 2, "fase inválida é limitada"); Game.phase = 0; Game.restore({ captured = { gravedigger = 1 } }); ok(Game.phase == 2, "save antigo que venceu o Coveiro segue na cripta"); Game.phase = 0
 	Game.captured = c0; Game.souls = ["", ""]
 func _economy() -> void:
 	Game.credits = 249; ok(not Game.buy_weapon("shotgun"), "sem crédito não compra"); Game.credits = 250; ok(Game.buy_weapon("shotgun") and Game.credits == 0 and Game.weapon_lv.shotgun == 1, "compra"); Game.power_lv.burst = 0; Game.essence = 999; ok(not Game.buy_power("burst"), "poder selado não melhora")
 	ok(Game.corruption_tier(25) == 0 and Game.corruption_tier(26) == 1 and Game.corruption_tier(51) == 2 and Game.corruption_tier(76) == 3 and Game.corruption_tier(100) == 4, "faixas de corrupção")
 func _maps() -> void:
+	for a in Catacomb.ALTARS + [Vector2i(7, 7), Vector2i(7, 3)]: # dá para chegar a pé em cada altar, no salão e na câmara
+		var k := Catacomb.new(); k.opened = true; var c := Catacomb.cell(Catacomb.START); var i := 0
+		while c != a and i < 90: i += 1; c = Catacomb.cell(k.path(Catacomb.mid(c), Catacomb.mid(a)))
+		ok(c == a, "caminho da cripta até %s" % a); k.free()
 	for s in 60:
 		var m := Mansion.new(); add_child(m); m.generate(s + 1); ok(m.distances(m.start).size() == 9, "mapa %d ligado" % s); ok(m.seals.size() == 3 and not m.start in m.seals and not m.boss in m.seals, "selos %d" % s)
 		await get_tree().physics_frame; await get_tree().physics_frame; var sp := m.get_world_3d().direct_space_state; var sh := CapsuleShape3D.new(); sh.radius = .42; sh.height = 1.7

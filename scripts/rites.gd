@@ -8,7 +8,7 @@ const BLOOD := Color("ff2a1c")
 const SIG_R := 2.1
 const T_OK := 3.5          # duração do ritual até virar cinzas
 const T_FAIL := 2.5        # até o pentagrama se quebrar
-const RESIST := { bride = "Pacto de sangue", gravedigger = "Alma enterrada", sem_rosto = "Sem rosto, sem nome", carcereiro = "Preso ao inferno", imitador = "Alma falsa", devorador = "O vórtice engole a luz" } # a luz sozinha não basta
+const RESIST := { mae = "Mãe de todos os mortos", bride = "Pacto de sangue", gravedigger = "Alma enterrada", sem_rosto = "Sem rosto, sem nome", carcereiro = "Preso ao inferno", imitador = "Alma falsa", devorador = "O vórtice engole a luz" } # a luz sozinha não basta
 var p: Player
 var kind := ""            # purify | miss | photo | snap | trap
 var t := 0.0
@@ -80,7 +80,7 @@ func purify() -> void:
 	var i := randi() % 2; _say("exorcism_%d" % (i + 1), ["Exorcizo te, immunde spiritus!", "Redi ad abyssum, in nomine lucis!"][i], ["Eu te exorcizo, espírito imundo!", "Volta ao abismo, em nome da luz!"][i])
 	# o pentagrama se abre entre os dois, sem atravessar parede
 	var g := p.global_position; from = f.global_position; var d := Vector3(from.x - g.x, 0, from.z - g.z); var L := d.length(); d = d.normalized(); center = Vector3(from.x, g.y, from.z)
-	if not f is Gravedigger and (L > 3.5 or p.clear_line(g + Vector3.UP, g + d * 4.4 + Vector3.UP)): center = g + d * clampf(L, 3.5, 4.6)
+	if not f.big and (L > 3.5 or p.clear_line(g + Vector3.UP, g + d * 4.4 + Vector3.UP)): center = g + d * clampf(L, 3.5, 4.6)
 	sig_m = Mats.shader("ring", { mode = 7, color = GOLD, power = 1.7, prog = 0.0 }); sig = Mats.mesh(Mats.plane(), sig_m, Vector3.ZERO, p.mission); sig.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; sig.global_position = center + Vector3.UP * .07; sig.scale = Vector3(SIG_R, 1, SIG_R); sig.reset_physics_interpolation()
 	halo_m = Mats.shader("ring", { mode = 5, color = GOLD, power = 0.0, prog = 1.1 }); halo = Mats.mesh(Mats.plane(), halo_m, Vector3.ZERO, p.mission); halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; halo.global_position = center; halo.scale = Vector3(1.25, 1, 1.25)
 	f.rite = "purify"; f.writhe = .15; f.spawn_t = 0; f._unline(); Fx.flash(p.model.core.global_position, GOLD, 5, 7, .5); Fx.flash(center + Vector3.UP * .4, GOLD, 7, 9, .7)
@@ -91,7 +91,7 @@ func _miss() -> void:
 func _star(i: int) -> Vector3: var a := spin + TAU * i / 5; return center + Vector3(cos(a) * .72 * SIG_R, .1, sin(a) * .72 * SIG_R)
 func _bind(dt: float) -> void:
 	if not is_instance_valid(foe) or not foe.alive or p.dead: _clear(.3); return
-	p.iframe = maxf(p.iframe, .25); var boss := foe is Gravedigger; var c := foe.center(); tickfx -= dt; spin += dt * (.5 + 2.2 * smoothstep(1.2, 3.2, t))
+	p.iframe = maxf(p.iframe, .25); var boss := foe.big; var c := foe.center(); tickfx -= dt; spin += dt * (.5 + 2.2 * smoothstep(1.2, 3.2, t))
 	red = move_toward(red, 1.0 if broke and t > 1.55 else 0.0, dt * 2.2); var col := GOLD.lerp(BLOOD, red)
 	sig_m.set_shader_parameter("prog", minf(1.05, t / .6)); sig_m.set_shader_parameter("half_ang", spin); sig_m.set_shader_parameter("color", col); sig_m.set_shader_parameter("power", 1.5 + 1.0 * smoothstep(1.4, 3.3, t) + .25 * sin(t * 19) - red * (.9 if fmod(t, .13) < .05 else 0.0))
 	if not boss:
@@ -150,7 +150,7 @@ func _snap() -> void:
 	for f: Foe in a:
 		if not is_instance_valid(f) or not f.alive: continue
 		if not f.real: f.die(false); Fx.number(f.center(), "FALSA", Color.WHITE) # a câmera revela as cópias
-		elif f is Gravedigger: f.stun = 2.6; f.exposed = 3.6; f.hit(170 * Game.power_mult("photo"), Vector3.ZERO, true); Fx.number(f.center() + Vector3.UP, "CEGO", Color.WHITE, 1.4)
+		elif f.big: f.stun = 2.6; f.exposed = 3.6; f.hit(170 * Game.power_mult("photo"), Vector3.ZERO, true); Fx.number(f.center() + Vector3.UP, "CEGO", Color.WHITE, 1.4)
 		elif got == null and (RESIST.has(f.id) or f.weak): got = f; f.rite = "photo"; f._unline(); f.freeze(true); if f.mat: f.mat.set_shader_parameter("add_col", Vector3(.75, .85, 1))
 		else: f.stun = maxf(f.stun, 3.2); f.exposed = 3.2; f.hit(12, Vector3.ZERO); f.go("recover"); Fx.number(f.center() + Vector3.UP * .6, "PARALISADO", Color(.8, .92, 1))
 	if got: kind = "trap"; t = 0; foe = got; shot_tex = tex; _say("imago", "Imago te tenet!", "A imagem te prende!"); return
@@ -188,7 +188,7 @@ func _dome(dt: float) -> void:
 	for f: Foe in get_tree().get_nodes_in_group("foes"):
 		var d := f.global_position - c; d.y = 0
 		if d.length() - f.radius > DOME_R: continue
-		if not f is Gravedigger: f.position += d.normalized() * dt * 9.0
+		if not f.big: f.position += d.normalized() * dt * 9.0
 		if dome_hit <= 0: f.hit(11.0 * Game.power_mult("dome"), d, false, .5); Fx.spark(f.center(), GOLD, .8)
 	if dome_hit <= 0: dome_hit = .5
 	if dome_t <= 0: dome.queue_free()

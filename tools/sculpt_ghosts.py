@@ -302,5 +302,40 @@ def infernal():
     for i in range(14): t=g.rng.uniform(0,6.28); d=V(np.sin(t),0,np.cos(t)); g.rag(d*V(.16,0,.13)+V(0,g.rng.uniform(g.hp,g.hp+.3),0),g.rng.uniform(.3,.7),g.rng.uniform(.03,.06),c,d*.4,side=(np.cos(t),0,-np.sin(t)))
     g.hair(40,(.05,.20),(.05,.04,.04),w=(.005,.010),spread=.03,nn=8); g.ring('sk','hips',[a],g.hp+.02,.22,8,2); g.save(True)
 
+def mae():
+    """Mãe da Cripta: santa esquecida, véu negro, quatro braços e um resplendor de costelas e velas. Chora piche."""
+    T={**mk('female',.55,'min','min'),**gaunt(1.25),**face(1.25,1.),'neck/neck-scale-vert-incr':.9}; c=(.085,.060,.070); vc=(.060,.045,.055); sk=(.36,.335,.325); low=('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r')
+    g=Ghost('mae',T,3.05,jaw=14); h=g.h; g.skin(sk,both(bare(g.sh-.10),fore),eye=(1.,.62,.25),esz=.0075,bruise=(.16,.10,.12)); ey,er=h.eye('l'); u=er/.0145
+    for q in g.parts: # lágrimas de piche
+        if len(q.p)>600 and q.p[:,1].max()>g.nk:
+            x,y,z=q.p.T; k=np.exp(-((np.abs(x)-ey[0]-.003*u*np.sin(y*70))/(.0075*u))**2)*sstep(ey[1]+.004*u,ey[1]-.02*u,y)*sstep(ey[1]-.20*u,ey[1]-.10*u,y)*sstep(0,.3,q.n[:,2])*(z>ey[2]-.07*u); q.c[:,:3]=q.c[:,:3]*(1-k[:,None])+V(.008,.004,.006)*k[:,None]
+    # segundo par de braços, mais baixo, em prece
+    def P(h,P):
+        for q,x in(('.L',1),('.R',-1)): P['upperarm01'+q]=((x*.52,-.80,.22),'lowerarm01'+q); P['lowerarm01'+q]=((-x*.62,.42,.66),'wrist'+q); P['wrist'+q]=((-x*.10,.96,.20),'finger3-1'+q)
+    b=Ghost('mae',T,3.05,pose=P,seed=4); h2=b.h; d=V(0,-.26,.0); nm={'arm':'arm2','fore':'fore2','hand':'hand2'}
+    for a in('.l','.r'):
+        m=(h2.G=='body')&(h2.fw('arm'+a,'fore'+a,'hand'+a,'fing'+a)>.45); q=h2.part(m,sk); q.uv2=q.raw; q.W={nm[k]+a:(q.W[k+a]+(q.W['fing'+a] if k=='hand' else 0)) for k in nm}; t=sum(q.W.values())+1e-6; q.W={k:x/t for k,x in q.W.items()}; q.p=(q.p+d).astype(np.float32); g.add(q)
+        for k,v in nm.items(): _,A,Z=b.B[k+a]; g.B[v+a]=({'arm':'upper','fore':'arm2'+a,'hand':'fore2'+a}[k],V(*A)+d,V(*Z)+d)
+        S,E,K=(V(*g.B[v+a][1]) for v in nm.values()); cu=spline([S,E,K],40); nu,nv=18,12; th=np.linspace(0,2*np.pi,nu,endpoint=False); Q=np.zeros((nu,nv,3)); C=np.zeros((nu,nv,4)); U=np.zeros((nu,nv,2)) # manga do segundo par
+        for j in range(nv):
+            k=j/(nv-1); i=min(38,int(k*30)); ax=unit(cu[i+1]-cu[i]); n1=unit(np.cross(ax,V(0,0,1))); n2=np.cross(ax,n1); f=np.sin(th*5+k*3)*.6+np.sin(th*3-k*4)*.4; r=.075+.075*k**1.5+.014*f; Q[:,j]=cu[i]+np.outer(np.cos(th)*r,n1)+np.outer(np.sin(th)*r,n2)-V(0,1,0)*(.20*k*k*(.5+.5*np.cos(th)))[:,None]; C[:,j]=np.c_[np.outer(.62+.38*(f*.5+.5),c),np.zeros(nu)]; U[:,j]=np.c_[th/(2*np.pi)*6,np.full(nu,.05+.9*k)]
+        q=grid(Q,C,U,True); o=q.p-cu[np.argmin(np.linalg.norm(q.p[:,None]-cu[None],axis=2),1)]
+        if (q.n*o).sum()<0: q.n=-q.n; q.t=q.t[:,::-1]
+        v=np.tile(np.linspace(0,1,nv),nu); w=sstep(.45,.75,v); q.W={'arm2'+a:1-w,'fore2'+a:w}; q.uv2=np.full((len(q.p),2),-2.); g.add(q)
+    g.shell(lambda fc,h:(fc[:,1]>g.hp+.05)&(fc[:,1]<g.sh+.03)&(h.fw(*low)<.1),.018,c,.007); a=g.drape(g.sh-.24,-.10,torso(g,.5,g.sh-.1),c,nu=96,nv=26,off=.022,fold=.05,fr=14,flare=.44,hem=.20,tear=(.0,1.1)); g.sleeve(c,r0=.085,r1=.19,drop=.46,tear=(.05,1.05),fold=.02)
+    # véu: cai da cabeça, aberto no rosto
+    top=h.dp[:,1].max(); cz=V(*g.B['head'][1])[2]; ve=g.drape(top+.02,g.hp-.35,(g.w(*low)<.3)&(h.dp[:,1]>g.hp-.3),vc,nu=84,nv=30,off=.022,fold=.028,fr=12,flare=.16,gap=.62,tear=(.0,1.05),hem=.14,cz=cz,hang=.97,sm=1.2); y=ve.p[:,1]; e=np.clip((top+.02-y)/.16,0,1); s_=np.sqrt(np.clip(1-(1-e)**2,0,1)); ve.p[:,0]*=s_; ve.p[:,2]=(ve.p[:,2]-cz)*s_+cz
+    hc=V(0,g.ey+.03,cz-.10); bone=(.50,.46,.38)
+    for i in range(17): # resplendor: costelas em leque
+        t=(i-8)/8*1.95; L=(.62 if i%2==0 else .46)*(1-.18*abs(t)/1.95); D=V(np.sin(t),np.cos(t),0); g.add(tube([hc+D*.17,hc+D*(.17+L*.35)+V(0,0,-.07),hc+D*(.17+L*.75)+V(0,0,-.05),hc+D*(.17+L)+V(0,0,.05)],.021,.005,bone,n=16,m=6,bone='head'))
+        if i%2==0: e=hc+D*(.17+L*.62)+V(0,0,-.03); g.add(tube([e,e+V(0,.05,0),e+V(0,.11,0)],.015,.013,(.62,.58,.46),n=6,m=6,bone='head')); g.ball(e+V(0,.135,0),.014,(1.,.55,.18),'head',LIT,6)
+    for r_ in(.24,.43): g.add(tube([hc+V(np.sin(t),np.cos(t),0)*r_+V(0,0,-.05) for t in np.linspace(-2.0,2.0,21)],.011,.011,(.30,.22,.11),n=44,m=6,bone='head'))
+    hd=[q for q in(a,)]; g.hair(70,(.5,1.0),(.05,.04,.045),curtain=.35,w=(.008,.016),spread=.08); g.ring('sk','hips',hd,g.hp+.02,.02,8,2); g.save(False)
+
+def braco():
+    """Braço solto que sai das paredes e do chão da cripta: cotovelo na origem, mão para +Z."""
+    def P(h,P): P['wrist.L']=((.30,-.90,.30),'finger3-1.L')
+    g=Ghost('braco',{**mk('male',.8,'min','min'),**gaunt(1.3)},2.0,pose=P); h=g.h; m=(h.G=='body')&(h.fw('fore.l','hand.l','fing.l')>.35); q=h.part(m,(.44,.44,.46)); raw=q.raw; v,t=fast_simplification.simplify(q.p.astype('f4'),q.t.astype('i4'),target_reduction=.55,agg=4); i=cKDTree(q.p).query(v)[1]; A,Z=V(*g.B['fore.l'][1]),V(*g.B['hand.l'][1]); ax=unit(Z-A); n1=unit(np.cross(V(0,0,1),ax)); n2=np.cross(ax,n1); R=np.stack([n1,n2,ax],1); L=(v-A)@R; k=sstep(.16,-.02,L[:,2])[:,None]; c=q.c[i].copy(); c[:,:3]=c[:,:3]*(.55+.45*sstep(-.05,.5,L[:,2])[:,None])*(1-.8*k); tip=sstep(.36,.46,L[:,2])[:,None]; c[:,:3]*=1-.45*tip; e=Part(L.astype(np.float32),(q.n[i]@R).astype(np.float32),c,np.zeros((len(v),2)),t); e.W=None; e.bone='root'; e.uv2=raw[i]; g.parts=[e]; g.B={'root':(None,(0,0,0),(0,0,.3))}; print('mão até z',round(float(L[:,2].max()),2)); g.save(True)
+
 if __name__=='__main__':
-    for k in sys.argv[1:] or ['observer','bruxa','ceifador','carcereiro','necromante','imitador','rastejante','devorador','infernal']: globals()[k]()
+    for k in sys.argv[1:] or ['observer','bruxa','ceifador','carcereiro','necromante','imitador','rastejante','devorador','infernal','mae','braco']: globals()[k]()

@@ -37,7 +37,7 @@ func _flare(c: Color) -> void:
 	Soulfx.motes(w, h + fwd() * .25, c, 16, Vector2(.018, .05), { direction = fwd() + Vector3.UP * .2, spread = 40.0, initial_velocity_min = 2.0, initial_velocity_max = 6.0, lifetime = .5 })
 ## Aparição do dono da alma, translúcida, por um instante.
 func _ghost(id: String, at: Vector3, yaw: float, pose: Dictionary, dur: float, move := Vector3.ZERO) -> SpectreModel:
-	var b := Wraith.model(id); p.mission.add_child(b); _keep(b); b.mat.set_shader_parameter("rim_col", col(id)); b.mat.set_shader_parameter("add_col", Vector3(col(id).r, col(id).g, col(id).b) * .10); b.set_pose(pose, 300); b.global_position = at; b.rotation.y = yaw
+	var b := Mother.model() if id == "mae" else Wraith.model(id); p.mission.add_child(b); _keep(b); b.mat.set_shader_parameter("rim_col", col(id)); b.mat.set_shader_parameter("add_col", Vector3(col(id).r, col(id).g, col(id).b) * .10); b.set_pose(pose, 300); b.global_position = at; b.rotation.y = yaw
 	_run(dur, func(u, _dt): if is_instance_valid(b): b.global_position = at + move * (1 - pow(1 - u, 3)); b.mat.set_shader_parameter("dissolve", maxf(smoothstep(.45, 1.0, u), 1 - smoothstep(0, .12, u))), func(): b.queue_free())
 	return b
 func _floor(v: Vector3) -> Vector3: return Vector3(v.x, p.global_position.y, v.z)
@@ -170,7 +170,7 @@ func _carcereiro(d: float) -> bool:
 		var k := clampf(u / .18, 0, 1); s.tw += dt * (2.0 if s.on else 14.0); var sl := .5 * (1 - smoothstep(.15, .3, u))
 		for i in 3: var from: Vector3 = p.reap.hand() if i == 2 else p0 + (org[i] as Vector3).rotated(Vector3.UP, yw); var to: Vector3 = f.center() + Vector3.UP * [-.3, .35, .05][i] * f.height * .5; Soulfx.lay(ch[i], from, from.lerp(to, k), sl + (.25 if i < 2 and s.on else 0.0), s.tw + i)
 		if k >= 1 and not s.on: s.on = true; f.hit(d, Vector3.ZERO, false, 0.0); f.exposed = 3.0; Fx.kick(.5); Fx.stop(.05); Sfx.at("chain", f.center(), 1.2, .7); Soulfx.shell(w, f.center(), c, 1.3, .4); Soulfx.motes(w, f.center(), Color(1, .7, .3), 30, Vector2(.02, .09), { initial_velocity_max = 8.0, gravity = Vector3(0, -8, 0), lifetime = .7 }); Fx.sigil(f.global_position, c, 1.4, 1.2, 1.6)
-		if s.on and not f is Gravedigger: var q := p.global_position - f.global_position; q.y = 0; if q.length() > 2.3: f.position += q.normalized() * minf(q.length() - 2.3, 17 * dt); if Engine.get_physics_frames() % 4 == 0: Soulfx.motes(w, _floor(f.global_position), Color(1, .6, .25), 8, Vector2(.02, .06), { lifetime = .4 })
+		if s.on and not f.big: var q := p.global_position - f.global_position; q.y = 0; if q.length() > 2.3: f.position += q.normalized() * minf(q.length() - 2.3, 17 * dt); if Engine.get_physics_frames() % 4 == 0: Soulfx.motes(w, _floor(f.global_position), Color(1, .6, .25), 8, Vector2(.02, .06), { lifetime = .4 })
 		, func():
 			for x in ch: x.queue_free()
 			if ok(f): f.stun = maxf(f.stun, 1.6); Fx.ring(_floor(f.global_position), c, 2.4, .4, 1.4))
@@ -225,10 +225,21 @@ func _devorador(d: float) -> bool:
 		if u > .86: dust.emitting = false; ch.emitting = false
 		for f: Foe in get_tree().get_nodes_in_group("foes"):
 			var q := c - f.global_position; q.y = 0; if f.weak or f.spawn_t > .3 or q.length() > 7.5: continue
-			if not f is Gravedigger: f.stun = maxf(f.stun, .12); if q.length() > .9: f.position += q.normalized() * minf(q.length(), 4.6 * dt)
+			if not f.big: f.stun = maxf(f.stun, .12); if q.length() > .9: f.position += q.normalized() * minf(q.length(), 4.6 * dt)
 			if hit and q.length() < 3: f.hit(d, Vector3.ZERO)
 		, func():
 			Soulfx.shell(w, c, Color(.8, .9, 1), 3.6, .7); Soulfx.shell(w, c, col1, 2.4, .5); Soulfx.crack(w, g0, col1, 4.0, 2.0); Fx.ring(g0, col1, 5.5, .5, 2.4); Fx.flash(c, col1, 14, 13, .5); Soulfx.motes(w, c, col1, 60, Vector2(.04, .16), { initial_velocity_min = 3.0, initial_velocity_max = 10.0 }); Soulfx.smoke(w, c - Vector3.UP * .6, Color(.2, .25, .45), 1.1, 5, 1.0); Fx.kick(.85); Fx.stop(.07); Sfx.at("burst", c, 1.2, .6); Sfx.at("slam", c, 1, .6); p._blast_at(g0, 3.4, d * 2.5, 3); n.queue_free())
+	return true
+
+# ---- Mãe: o chão se enche de braços que seguram todos e embalam você
+func _mae(d: float) -> bool:
+	var a := prey(13, true); if a.is_empty(): return false
+	var c := col("mae"); var w := p.mission; var o := p.global_position; var s := { n = 0 }; Sfx.play("cry", 1, .6); Sfx.play("roar", .5, .6); Sfx.play("slam", 1, .6); Fx.kick(.6); Soulfx.crack(w, o, c, 6.5, 4.0); Soulfx.shell(w, o + Vector3.UP, c, 2.2, .6); Fx.ring(o, c, 9, .8, 2.2); Fx.sigil(o, c, 3.0, 3.6, 1.6); Catacomb.arms(w, o + fwd() * Vector3(1, 0, 1) * 3.4, 3.2, 16, 1.5, 3.4); _ghost("mae", o + fwd() * Vector3(1, 0, 1) * 6.5 + p.cam.global_basis.x * -2.4, p.yaw + .25, Mother.OPEN, 2.2)
+	for f: Foe in a: Catacomb.arms(w, f.global_position, .75, 8, 1.9, 3.5); Soulfx.crack(w, f.global_position, c, 2.2, 3.5); Soulfx.flames(w, f.global_position, Color(1, .5, .12), Color(.7, .08, .02), 1.1, .5, 6, 1.6); f.exposed = 3.5; f._unline(); if not f.big: f.stun = 3.5
+	_run(3.5, func(u, dt):
+		p.heal(dt * 9); if u * 7 < s.n + 1: return
+		s.n += 1; Fx.kick(.15)
+		for f in a: if ok(f): f.hit(d, Vector3.ZERO); Fx.ring(f.global_position, c, 1.6, .35, 1.2); Fx.spark(f.center(), c, .8))
 	return true
 
 # ---- Infernal: investida que deixa o chão em chamas

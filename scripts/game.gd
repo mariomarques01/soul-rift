@@ -33,7 +33,10 @@ const SOULS := {
 	rastejante = { name = "Bote", btn = "BOTE", desc = "Salta sobre o alvo e esmaga quem estiver em volta.", cost = 25.0, corr = 6.0, cd = 7.0, dmg = 46.0 },
 	devorador = { name = "Vórtice", btn = "VÓRTICE", desc = "Abre um buraco que engole projéteis, suga fantasmas e implode.", cost = 40.0, corr = 11.0, cd = 17.0, dmg = 9.0 },
 	infernal = { name = "Investida em Chamas", btn = "INVESTIDA", desc = "Atravessa os inimigos e deixa o chão queimando.", cost = 35.0, corr = 9.0, cd = 11.0, dmg = 38.0 },
+	mae = { name = "Colo da Mãe", btn = "COLO", desc = "Dezenas de braços saem do chão, seguram todos os fantasmas e curam você.", cost = 45.0, corr = 12.0, cd = 20.0, dmg = 15.0 },
 }
+## Fases em ordem. A missão seguinte começa na última alcançada: nunca se volta sozinho.
+const PHASES := ["Mansão Vesper", "Cemitério Vesper", "Cripta Vesper"]
 const ENTITIES := {
 	observer = { name = "O Observador", hint = "Fica lento enquanto você olha para ele. Quando some, está atrás de você.", hp = 95.0, color = Color("a96bff") },
 	bride = { name = "A Noiva Amaldiçoada", hint = "Cria cópias falsas: só a verdadeira tem o coração aceso. Saia da frente do grito.", hp = 145.0, color = Color("c4d9ff") },
@@ -48,6 +51,7 @@ const ENTITIES := {
 	devorador = { name = "O Devorador", hint = "O vórtice engole balas e puxa você. Ataque quando ele se fechar.", hp = 210.0, color = Color("4a8cff") },
 	infernal = { name = "O Infernal", hint = "Investe em linha reta e deixa o chão em chamas.", hp = 175.0, color = Color("ff6a22") },
 	gravedigger = { name = "O Coveiro", hint = "Quando a pá crava no chão, o peito dele abre. É a sua chance.", hp = 1500.0, color = Color("5dffa0") },
+	mae = { name = "A Mãe da Cripta", hint = "Depois do pranto ela se curva e chora: ataque. No fim, leve a alma dela.", hp = 1900.0, color = Color("ffa072") },
 }
 const UPGRADES := {
 	vital = { name = "Vitalidade", desc = "+12 de vida máxima por nível" },
@@ -62,15 +66,16 @@ var weapon := "pistol"
 var weapon_lv := { pistol = 1, shotgun = 0 }
 var power_lv := { blink = 1, burst = 1, purify = 1, dome = 1, photo = 1 }
 var up_lv := { vital = 0, core = 0, will = 0 }
-var captured := { observer = 0, bride = 0, crianca = 0, sem_rosto = 0, bruxa = 0, ceifador = 0, carcereiro = 0, necromante = 0, imitador = 0, rastejante = 0, devorador = 0, infernal = 0, gravedigger = 0 }
+var captured := { observer = 0, bride = 0, crianca = 0, sem_rosto = 0, bruxa = 0, ceifador = 0, carcereiro = 0, necromante = 0, imitador = 0, rastejante = 0, devorador = 0, infernal = 0, gravedigger = 0, mae = 0 }
 var souls := ["", ""]       # almas equipadas
 var met := { observer = 0, bride = 0, crianca = 0, sem_rosto = 0, bruxa = 0, ceifador = 0, carcereiro = 0, necromante = 0, imitador = 0, rastejante = 0, devorador = 0, infernal = 0 } # missões em que cada um apareceu
-var known := { bride = false, gravedigger = false, sem_rosto = false, carcereiro = false, imitador = false, devorador = false } # resistências já descobertas
+var known := { bride = false, gravedigger = false, mae = false, sem_rosto = false, carcereiro = false, imitador = false, devorador = false } # resistências já descobertas
 var notes: Array = []
 var threat := 1
 var threat_max := 1
 var runs := 0
 var wins := 0
+var phase := 0              # índice em PHASES
 var seen_help := false
 var opt := { sens = 1.0, assist = 1.0, autofire = true, invert = false, fps60 = true, quality = 1, music = 0.7, sfx = 0.9, scale = 1.0, shake = true, scares = 2 }
 var persist := true
@@ -85,7 +90,7 @@ func _ready() -> void:
 
 func snapshot() -> Dictionary:
 	return { v = 2, credits = credits, essence = essence, weapon = weapon, weapon_lv = weapon_lv, power_lv = power_lv, up_lv = up_lv, captured = captured, souls = souls, known = known, met = met,
-		notes = notes, threat = threat, threat_max = threat_max, runs = runs, wins = wins, seen_help = seen_help, opt = opt }
+		notes = notes, threat = threat, threat_max = threat_max, runs = runs, wins = wins, phase = phase, seen_help = seen_help, opt = opt }
 
 func save_game() -> void:
 	changed.emit()
@@ -118,8 +123,11 @@ func restore(d: Dictionary) -> void:
 	weapon_lv.pistol = maxi(1, weapon_lv.pistol)
 	for p in power_lv: power_lv[p] = maxi(1, power_lv[p]) # progresso antigo: todo poder já vem liberado
 	threat = clampi(threat, 1, threat_max)
+	phase = clampi(phase, 0, PHASES.size() - 1); if not d.has("phase") and captured.gravedigger > 0: phase = 2 # já venceu o Coveiro: segue da cripta
 	for i in 2: if not has_soul(souls[i]) or i == 1 and souls[1] == souls[0]: souls[i] = ""
 	if not d.has("souls"): for k in SOULS: if has_soul(k): equip_soul(k, false) # progresso antigo: as almas já capturadas vêm equipadas
+
+func reach(n: int) -> void: if n > phase: phase = n; save_game()
 
 # ---- almas
 func has_soul(id: String) -> bool: return SOULS.has(id) and captured.get(id, 0) > 0

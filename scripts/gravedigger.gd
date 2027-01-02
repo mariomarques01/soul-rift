@@ -12,7 +12,7 @@ var core: MeshInstance3D
 var shovel: Node3D
 
 func _init() -> void:
-	id = "gravedigger"; hp_max = Game.ENTITIES.gravedigger.hp; radius = 1.25; height = 4.0; can_capture = false; tint = Game.COL.soul
+	id = "gravedigger"; hp_max = Game.ENTITIES.gravedigger.hp; radius = 1.25; height = 4.0; can_capture = false; big = true; tint = Game.COL.soul
 func _ready() -> void:
 	load_model("res://assets/chars/Skeleton_Warrior.glb", 1.75, Game.COL.soul); spawn_t = 3.0; act("Spawn_Ground_Skeletons", .55, 0)
 	var sk: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]

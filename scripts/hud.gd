@@ -259,13 +259,14 @@ func _hud() -> void:
 	for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]: draw_line(c + d * g, c + d * (g + 8), Color(0, 0, 0, .5), 5); draw_line(c + d * g, c + d * (g + 8), col, 2.5)
 	draw_circle(c, 2, col); if p.reload_t > 0: draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * (1 - p.reload_t / p.wdata().reload), 32, Color.WHITE, 3, true)
 	_ritual_marks(c); _foes(c); _buttons(); _grip(); _messages(W, H); _cinema(W, H)
-	if mission.boss and mission.boss.spawn_t < 1: var b := mission.boss; var bw := 460.0; _txt(Vector2(W / 2, 40), "O COVEIRO", 24, Color(.93, .96, 1), HORIZONTAL_ALIGNMENT_CENTER, ft); _bar(Vector2(W / 2 - bw / 2, 50), bw, 13, maxf(0, b.hp / b.hp_max), Game.COL.soul if b.exposed > 0 else Color("c7323c")); for m in [.34, .67]: draw_line(Vector2(W / 2 - bw / 2 + bw * m, 48), Vector2(W / 2 - bw / 2 + bw * m, 65), Color.BLACK, 3)
+	if mission.boss and mission.boss.spawn_t < 1: var b := mission.boss; var bw := 460.0; _txt(Vector2(W / 2, 40), Game.ENTITIES[b.id].name.to_upper(), 24, Color(.93, .96, 1), HORIZONTAL_ALIGNMENT_CENTER, ft); _bar(Vector2(W / 2 - bw / 2, 50), bw, 13, maxf(0, b.hp / b.hp_max), Game.COL.soul if b.exposed > 0 else Color("c7323c")); for m in [.34, .67]: draw_line(Vector2(W / 2 - bw / 2 + bw * m, 48), Vector2(W / 2 - bw / 2 + bw * m, 65), Color.BLACK, 3)
 
 func _map(W: float) -> void:
 	# minimapa por salas e medidor de atividade paranormal
 	draw_circle(Vector2(W - 44, 44), 22, Color(.03, .04, .09, .7)); for s in [-5, 5]: draw_rect(Rect2(W - 44 + s - 3, 34, 6, 20), Color(.9, .93, 1))
 	var near := 99.0; for f: Foe in get_tree().get_nodes_in_group("foes"): near = minf(near, f.global_position.distance_to(player.global_position))
 	var lv := clampi(int(5.5 - near / 3.2), 0, 5) if near < 90 else (3 if mission.scares.busy else 1 if mission.scares.calm < 4 else 0); if glitch > 0: lv = randi() % 6
+	if mission.stage == "crypt": _crypt_map(W, lv); return
 	if mission.stage != "mansion":
 		_emf(Vector2(W - 190, 34), lv); return
 	var s := 27.0; var o := Vector2(W - 168, 22); var m := mission.mansion
@@ -283,6 +284,16 @@ func _map(W: float) -> void:
 	var pp := player.global_position; var q := o + Vector2(pp.x / Mansion.S + 1.5, pp.z / Mansion.S + 2.5) * s; var f := Vector2(-sin(player.yaw), -cos(player.yaw)); var n := f.orthogonal()
 	draw_colored_polygon(PackedVector2Array([q + f * 8, q - f * 5 + n * 5, q - f * 5 - n * 5]), Color.WHITE); _emf(Vector2(W - 244, 24), lv)
 
+## Túneis já pisados, altares e a câmara.
+func _crypt_map(W: float, lv: int) -> void:
+	var g := mission.crypt_root; var s := 8.0; var o := Vector2(W - 200, 12); draw_rect(Rect2(o - Vector2(5, 5), Vector2(15 * s + 10, 20 * s + 10)), Color(.02, .03, .05, .5))
+	for y in 20: for x in 15:
+		var c := Vector2i(x, y); var k := Catacomb.ch(c); if k == ".": continue
+		var on := g.seen.has(c); var near := on; if not near: for d in Catacomb.DIRS: near = near or g.seen.has(c + d)
+		if near or k != "#": draw_rect(Rect2(o + Vector2(c) * s, Vector2(s - .5, s - .5)), Color(.55, .50, .40, .8) if on else Color(.30, .34, .36, .55))
+	for i in 3: var q := o + (Vector2(Catacomb.ALTARS[i]) + Vector2(.5, .5)) * s; draw_circle(q, 5, Color(1, .6, .2) if g.altars[i].won else Color(.35, .95, .85)); draw_arc(q, 7 + sin(t * 4), 0, TAU, 16, Color(1, .6, .2, .6) if g.altars[i].won else Color(.35, .95, .85, .8), 1.5)
+	draw_rect(Rect2(o + Vector2(7, 6) * s, Vector2(s, s)), Color(1, .6, .2) if g.opened else Game.COL.evil); var p := g.here(); var q := o + Vector2(p.x / Catacomb.C + 7.5, p.z / Catacomb.C + 3.0) * s; var f := Vector2(-sin(player.yaw), -cos(player.yaw)); var n := f.orthogonal(); draw_colored_polygon(PackedVector2Array([q + f * 8, q - f * 5 + n * 5, q - f * 5 - n * 5]), Color.WHITE); _emf(Vector2(W - 276, 24), lv)
+
 func _emf(o: Vector2, lv: int) -> void:
 	for i in 5: var h := 10.0 + i * 5; draw_rect(Rect2(o.x + i * 11, o.y + 30 - h, 7, h), Color([Game.COL.tech, Game.COL.tech, Game.COL.gold, Game.COL.gold, Game.COL.evil][i], 1.0) if i < lv else Color(.4, .45, .6, .35))
 	_txt(o + Vector2(0, 48), "ATIVIDADE", 13, Color(.7, .75, .9))
@@ -290,7 +301,7 @@ func _emf(o: Vector2, lv: int) -> void:
 func _foes(c: Vector2) -> void:
 	var cam := player.cam
 	for f: Foe in get_tree().get_nodes_in_group("foes"):
-		if f is Gravedigger: continue
+		if f.big: continue
 		var w := f.global_position + Vector3.UP * (f.height + .25); var beh := cam.is_position_behind(w)
 		if not beh and (f.hp < f.hp_max or f.weak) and f.real:
 			var s := cam.unproject_position(w)
@@ -367,6 +378,7 @@ func _icon(b: String, c: Vector2, s: float, col: Color) -> void:
 		"s_necromante": draw_circle(c + Vector2(0, -.15) * s, s * .66, col); draw_rect(Rect2(c + Vector2(-.34, .35) * s, Vector2(.68, .42) * s), col); for e in [-1, 1]: draw_circle(c + Vector2(.26 * e, -.1) * s, s * .18, Color(0, .08, .05)); draw_line(c + Vector2(.17 * e, .5) * s, c + Vector2(.17 * e, .8) * s, Color(0, .08, .05), 2)
 		"s_imitador": for i in 2: var o := c + Vector2(-.3 + .6 * i, 0) * s; var q := Color(col, col.a * (1.0 if i else .5)); draw_circle(o + Vector2(0, -.5) * s, s * .28, q); draw_arc(o + Vector2(0, .75) * s, s * .5, PI, TAU, 16, q, 6, true)
 		"s_rastejante": draw_arc(c + Vector2(0, .45) * s, s * .85, PI, TAU - .25, 22, col, 5, true); draw_colored_polygon(PackedVector2Array([c + Vector2(.5, .2) * s, c + Vector2(1.1, .2) * s, c + Vector2(.82, .7) * s]), col)
+		"s_mae": for i in 5: var a := -PI / 2 + (i - 2) * .55; var e := c + Vector2(0, .55) * s + Vector2(cos(a), sin(a)) * s * 1.35; draw_line(c + Vector2((i - 2) * .22, .9) * s, e, col, 4, true); draw_circle(e, s * .13, col)
 		"s_devorador":
 			var a := PackedVector2Array()
 			for i in 40: var u := i / 39.0; a.append(c + Vector2.from_angle(u * 11 - t * 2) * s * (.08 + .92 * u))

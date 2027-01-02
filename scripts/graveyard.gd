@@ -10,6 +10,7 @@ const BLOCK := 13.2        # quadra + travessa
 const Z0 := 20.0           # começo das covas
 const START := Vector3(0, 0, 76)
 const AREA := Rect2(-16.5, -17.0, 33.0, 97.0)
+const DOOR := Vector3(0, 0, -16.3) # boca da cripta
 const ZONES := [66.0, 53.0, 40.0, 27.0] # onde cada leva desperta
 const DEEP := 1.5
 const LIT := Color(.28, 1.0, .60)
@@ -267,6 +268,8 @@ func _wake() -> void:
 	var at := global_position + Vector3(0, 0, -4)
 	for i in 5: m.later(.28 * i, func(): Fx.kick(.15 + .08 * i); Fx.ring(at, LIT, 2.0 + i, .5, 1.2); Sfx.at("knock", at, 1.2, .6 + .05 * i); Fx.spark(at + Vector3(randf_range(-1, 1), .2, randf_range(-1, 1)), Color(.5, .45, .35), .9, .8))
 	m.later(1.45, func(): boom(at, 2.0); m.wake_boss(at))
+func open_crypt() -> void:
+	var c := Color(1, .55, .2); var at := global_position + Vector3(0, 0, -17.5); Sfx.play("door_slam", 1.1, .5); Sfx.play("creak", 1, .5); Fx.kick(.7); Fx.flash(at + Vector3.UP * 2, c, 12, 14, 1.0); Fx.ring(at, c, 6, 1.0, 2); Mats.omni(c, 3.5, 11, Vector3(0, 2.2, -16.5), self); Soulfx.crack(m, at + Vector3(0, 0, 2), c, 3.5, 5); Soulfx.smoke(m, at, Color(.35, .28, .22), 1.3, 7, 1.8)
 func open_back() -> void:
 	m.player.area = AREA; if is_instance_valid(fog_wall): var w := fog_wall.create_tween(); w.tween_property(fog_wall, "scale:y", .05, 1.5); w.parallel().tween_property(fog_wall, "position:y", .05, 1.5); w.tween_callback(fog_wall.queue_free)
 	mood = 0; woke = true; for l in lamps: l.light_color = WARM

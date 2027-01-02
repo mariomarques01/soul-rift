@@ -2,12 +2,13 @@ extends Node
 ## Captura telas: godot --path . res://tests/shot.tscn -- <cena> <saida.png>
 var m: Mission
 func _ready() -> void:
+	Game.phase = 0
 	# sem desenhar enquanto espera (precisa de --fixed-fps; remover se entrar partícula de GPU)
 	RenderingServer.render_loop_enabled = false
 	var a := OS.get_cmdline_user_args(); Game.persist = false; var out: String = a[1]; var k: String = a[0]
 	get_window().size = Vector2i(1560, 720)
 	if k.begins_with("hub"):
-		Game.captured.merge({ observer = 2, bride = 1, gravedigger = 1, ceifador = 1, crianca = 2, infernal = 1 }, true); Game.power_lv.blink = 2; Game.credits = 640; Game.essence = 48; Game.threat_max = 3
+		Game.captured.merge({ observer = 2, bride = 1, gravedigger = 1, ceifador = 1, crianca = 2, infernal = 1 }, true); Game.power_lv.blink = 2; Game.credits = 640; Game.essence = 48; Game.threat_max = 3; Game.phase = 2 if k == "hub_mission" else 0
 		var h := Hub.new(); add_child(h); await _w(1.5); if k != "hub": h.show_tab(k.trim_prefix("hub_"))
 		await _w(2.5); _save(out); return
 	Game.runs = 1
@@ -66,12 +67,12 @@ func _ready() -> void:
 			elif k == "pure": await _w(.1)
 			elif k == "dome": p.rites.sanctuary(); await _w(1.1)
 			else: await _w(1.2)
-		"soul_observer", "soul_bride", "soul_crianca", "soul_sem_rosto", "soul_bruxa", "soul_ceifador", "soul_carcereiro", "soul_necromante", "soul_imitador", "soul_rastejante", "soul_devorador", "soul_infernal":
+		"soul_observer", "soul_bride", "soul_crianca", "soul_sem_rosto", "soul_bruxa", "soul_ceifador", "soul_carcereiro", "soul_necromante", "soul_imitador", "soul_rastejante", "soul_devorador", "soul_infernal", "soul_mae":
 			var c := m.mansion.center(m.mansion.start); var id := k.trim_prefix("soul_"); p.god = true; Game.captured[id] = 1; Game.souls = [id, "bruxa" if id != "bruxa" else "ceifador"]; Game.captured.bruxa = 1; p.snap(c + Vector3(0, 0, 3.5), 0); m.haunt_t = 999
 			for x in [-1.3, 1.2]: var f := m.spawn("ceifador", c + Vector3(x, 0, -1.6 + x * .3), c, 5); f.stun = 99; f.hp_max = 9999; f.hp = 9999
 			await _w(1.5); Game.opt.autofire = false; p.cam_pitch = -.1; p.cmd.soul0 = true; await _w(.05); p.cmd.soul0 = false
 			if id == "imitador": p.cmd.fire = true
-			m.hud.ttl[2] = 0; m.hud.toasts.clear(); await _w({ observer = .8, bride = .68, crianca = .4, sem_rosto = 1.0, bruxa = .55, ceifador = .20, carcereiro = .55, necromante = 1.0, imitador = .9, rastejante = .50, devorador = 1.3, infernal = .9 }[id])
+			m.hud.ttl[2] = 0; m.hud.toasts.clear(); await _w({ observer = .8, bride = .68, crianca = .4, sem_rosto = 1.0, bruxa = .55, ceifador = .20, carcereiro = .55, necromante = 1.0, imitador = .9, rastejante = .50, devorador = 1.3, infernal = .9, mae = .8 }[id])
 			if id == "infernal": p.snap(p.global_position, PI); await _w(.1)
 		"cap2", "cap3", "cap4": # captura: fim do puxão, implosão, chegada na mão
 			var c := m.mansion.center(m.mansion.start); p.god = true; p.snap(c + Vector3(0, 0, 3), 0); var f := m.spawn("bruxa", c + Vector3(0, 0, -1.2), c, 5); await _w(1.3); f.hit(f.hp * .9, Vector3.FORWARD); await _w(.3); p.cmd.use = true
@@ -87,6 +88,26 @@ func _ready() -> void:
 				p.snap(Mission.GRAVE_AT + Vector3(0, 0, 69), 0); y.next = 4; await _w(.3); y._burst(m.roster[1]); var t = y.tombs.filter(func(q): return q.used)[0]; var v: Vector3 = t.pos - y.here(); p.snap(p.global_position, atan2(-v.x, -v.z)); await _w([.9, 1.38, 2.1, 3.0][int(k.right(1))])
 			elif k in ["plaza", "slam"]: y.next = 4; p.snap(Mission.GRAVE_AT + Vector3(0, 0, 10), 0); await _w({ plaza = 2.0, slam = 4.8 }[k])
 			if k == "slam": var b := m.boss; b.position = Arenas_at(); b.hp = b.hp_max * .6; b.phase = 2; b.did = false; b.last = "slam"; b.go("slam"); b.act("2H_Melee_Attack_Chop", .55); p.snap(Mission.GRAVE_AT + Vector3(1, 0, 6), 0); await _w(1.25)
+	if k.begins_with("cr_") or k == "door": m.broken = 3; p.god = true; m.roster = ["bruxa", "ceifador", "necromante", "carcereiro"]
+	if k == "door": m._enter_grave(); await _w(4.2); m.grave_root.woke = true; m.boss = Gravedigger.new(); m.add_child(m.boss); m.boss.setup(m, p, Mission.GRAVE_AT); m._boss_dead(m.boss, false); p.snap(Mission.GRAVE_AT + Vector3(1, 0, -6), 0); await _w(3.4)
+	elif k.begins_with("cr_"):
+		m._enter_crypt(); await _w(4.2); var y := m.crypt_root; var go := func(c: Vector2i, yw: float, o := Vector3.ZERO): p.snap(Mission.CRYPT_AT + Catacomb.mid(c) + o, yw); m.hud.toasts.clear()
+		y.ambush = 9; y.shade_t = 99
+		match k:
+			"cr_in": await _w(.3)
+			"cr_tun": go.call(Vector2i(4, 17), -PI / 2); await _w(.5)
+			"cr_hand": go.call(Vector2i(1, 15), 0.0); await _w(.2); go.call(Vector2i(1, 14), 0.0, Vector3(0, 0, .6)); await _w(1.2)
+			"cr_altar": go.call(Vector2i(7, 15), 0.0, Vector3(0, 0, 1)); await _w(.5)
+			"cr_lit": go.call(Vector2i(7, 15), 0.0, Vector3(0, 0, 1)); y._kindle(0); await _w(1.0)
+			"cr_burst": go.call(Vector2i(1, 15), 0.0); y.traps.clear(); await _w(.3); y.rouse([["bruxa"]], Callable()); await _w(.5); var t: Dictionary = y.coffins.filter(func(q): return q.used)[0]; var v: Vector3 = t.pos - y.here(); p.snap(p.global_position, atan2(-v.x, -v.z)); await _w(1.0)
+			"cr_shade": go.call(Vector2i(4, 17), -PI / 2); y.shade_t = 0; await _w(.3); y.shade.position = Catacomb.mid(Vector2i(6, 17)); await _w(.5)
+			"cr_hall": y.opened = true; go.call(Vector2i(7, 9), 0.0); await _w(.5)
+			_:
+				y.opened = true; go.call(Vector2i(7, 4), 0.0, Vector3(0, 0, -1)); await _w(3.0 if k == "cr_wake" else 5.5); var b: Mother = m.boss; var z := func(q: String): b.last = q; b.did = false; b.n = 0; b.position = Mission.CRYPT_AT + Vector3(0, 0, -2); b.go(q); p.snap(Mission.CRYPT_AT + Vector3(0, 0, 4.2), 0)
+				if k == "cr_mae": Game.opt.autofire = false; await _w(1.5); b.stun = 9; p.snap(b.global_position + Vector3(0, 0, 4.4), 0); b.rotation.y = .2; m.hud.visible = false; p.cam.cull_mask &= ~(1 << 11); p.pitch = .28; b.body.set_pose(Mother.REACH); await _w(1.0)
+				elif k == "cr_maos": z.call("maos"); await _w(1.45)
+				elif k == "cr_weep": z.call("pranto"); b.set("st", 1.0); await _w(.35)
+				elif k == "cr_fall": p.pitch = .1; b.hp = 5; b.hit(20, Vector3.ZERO); p.snap(b.global_position + Vector3(0, 0, 4.0), 0); await _w(1.2)
 	_save(out)
 func Arenas_at() -> Vector3: return Mission.GRAVE_AT + Vector3(0, 0, -1)
 func _w(t: float) -> void: await get_tree().create_timer(t).timeout

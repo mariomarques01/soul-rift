@@ -28,7 +28,7 @@ func _ready() -> void:
 	var k := SpotLight3D.new(); k.light_color = Color(.85, .93, 1); k.light_energy = 6; k.spot_range = 11; k.spot_angle = 27; k.position = Vector3(1.6, 5, 3.4); add_child(k); k.look_at(Vector3(0, .9, 0)); k.shadow_enabled = Game.opt.quality > 0; Mats.omni(Game.COL.tech, 1.9, 6, Vector3(-2.2, 1.6, 1), self); Mats.omni(Color(1, .5, .25), 1.5, 7, Vector3(4.8, 3, -3), self)
 	hero = HunterModel.new(); hero.position.y = .16; hero.rotation.y = -.22; add_child(hero)
 	var i := 0
-	var show: Array = Game.captured.keys().filter(func(k): return Game.captured[k] > 0 and k != "gravedigger"); show.reverse(); show = (show + ["observer", "bride"].filter(func(k): return not k in show)).slice(0, 2); show.append("gravedigger"); SpectreModel.keep(show)
+	var show: Array = Game.captured.keys().filter(func(k): return Game.captured[k] > 0 and not k in ["gravedigger", "mae"]); show.reverse(); show = (show + ["observer", "bride"].filter(func(k): return not k in show)).slice(0, 2); show.append("gravedigger"); SpectreModel.keep(show)
 	for id in show: _cell(id, Vector3(-2.3 + i * 2.5, 0, -5.4)); i += 1
 	Mats.prop("crates_stacked", self, Vector3(5.6, 0, -1.4), -.5, 1, false, Color(.5, .55, .65)); Mats.prop("table_medium_long", self, Vector3(4.3, 0, -.2), -.9, 1.3, false, Color(.4, .42, .5)); Mats.prop("shelf_A_big", self, Vector3(-7, 1.7, -2), PI / 2, 1.8, false, Color(.4, .42, .5)); var g := Guns.make("shotgun"); g.position = Vector3(4.2, 1.42, 0); g.rotation = Vector3(0, .6, PI / 2); add_child(g)
 	cam = Camera3D.new(); cam.fov = 48; add_child(cam); cam.current = true; cam.position = cp; cam.look_at(ct); _ui(); Sfx.music("loop_bunker"); show_tab("mission"); if result: _results()
@@ -74,11 +74,18 @@ func show_tab(k: String) -> void:
 	_pass(body); _fit.call_deferred()
 
 func _mission() -> void:
-	body.add_child(Ui.label("MANSÃO VESPER", 32, Color.WHITE, true)); body.add_child(Ui.para("Sua equipe entrou nesta casa há três noites. Quebre os três selos, entre no cemitério e enfrente O Coveiro. Você pode sair antes com o que já pegou.", 20)); var r := Ui.row(); body.add_child(r)
+	var ph := Game.phase; body.add_child(Ui.label(Game.PHASES[ph].to_upper(), 32, Color.WHITE, true)); var tr := Ui.row(); body.add_child(tr)
+	for i in Game.PHASES.size(): tr.add_child(Ui.label(("✓ " if i < ph else "") + Game.PHASES[i].get_slice(" ", 0) + ("  >" if i < Game.PHASES.size() - 1 else ""), 19, Game.COL.gold if i == ph else Game.COL.soul if i < ph else Game.COL.dim))
+	body.add_child(Ui.para(["Sua equipe entrou nesta casa há três noites. Quebre os três selos e atravesse o portal. Você pode sair antes com o que já pegou.", "Você já passou pela mansão. Atravesse os corredores de covas e enfrente O Coveiro.", "Você já venceu o cemitério. Acenda os três altares sob a terra e enfrente a Mãe da Cripta." if Game.captured.mae == 0 else "Você chegou ao fundo. Volte à cripta com mais ameaça ou comece outra jornada."][ph], 20)); var r := Ui.row(); body.add_child(r)
 	var l := Ui.label("AMEAÇA %d" % Game.threat, 26, Game.COL.evil); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; var mv := func(d): Game.threat = clampi(Game.threat + d, 1, Game.threat_max); Game.save_game(); show_tab("mission")
 	r.add_child(l); var a := Ui.button("-", mv.bind(-1), Game.COL.evil); a.disabled = Game.threat <= 1; var b := Ui.button("+", mv.bind(1), Game.COL.evil); b.disabled = Game.threat >= Game.threat_max; for x in [a, b]: x.custom_minimum_size.x = 62; r.add_child(x)
-	body.add_child(Ui.para("Recompensas x%.2f   Vida das entidades x%.2f%s" % [Game.threat_loot(), Game.threat_hp(), "" if Game.threat < Game.threat_max or Game.threat_max >= 10 else "\nVença O Coveiro para liberar a próxima ameaça."], 18)); var w := Ui.row(); body.add_child(w); w.add_child(Ui.label("Arma: " + Game.WEAPONS[Game.weapon].name, 21, Game.WEAPONS[Game.weapon].color)); w.add_child(Ui.grow()); w.add_child(Ui.label("Vitórias: %d" % Game.wins, 20, Game.COL.dim)); var eq := Game.souls.filter(func(x): return x != ""); body.add_child(Ui.para("Almas: " + (" + ".join(eq.map(func(x): return Game.SOULS[x].name)) if eq else "nenhuma (capture um fantasma)"), 19, Game.COL.soul))
-	body.add_child(Ui.button("INICIAR MISSÃO", func(): Sfx.play("ui_ok"); deploy.emit(), Game.COL.tech, 30, true))
+	body.add_child(Ui.para("Recompensas x%.2f   Vida das entidades x%.2f%s" % [Game.threat_loot(), Game.threat_hp(), "" if Game.threat < Game.threat_max or Game.threat_max >= 10 else "\nVença um chefe para liberar a próxima ameaça."], 18)); var w := Ui.row(); body.add_child(w); w.add_child(Ui.label("Arma: " + Game.WEAPONS[Game.weapon].name, 21, Game.WEAPONS[Game.weapon].color)); w.add_child(Ui.grow()); w.add_child(Ui.label("Vitórias: %d" % Game.wins, 20, Game.COL.dim)); var eq := Game.souls.filter(func(x): return x != ""); body.add_child(Ui.para("Almas: " + (" + ".join(eq.map(func(x): return Game.SOULS[x].name)) if eq else "nenhuma (capture um fantasma)"), 19, Game.COL.soul))
+	if ph > 0:
+		var rs := Ui.button("NOVA JORNADA DESDE A MANSÃO", Callable(), Game.COL.dim, 18); rs.pressed.connect(func():
+			if rs.has_meta("sure"): Game.phase = 0; Game.save_game(); show_tab("mission")
+			else: rs.set_meta("sure", true); rs.text = "TOQUE DE NOVO PARA CONFIRMAR")
+		body.add_child(rs)
+	body.add_child(Ui.button("INICIAR MISSÃO" if ph == 0 else "CONTINUAR: " + Game.PHASES[ph].get_slice(" ", 0).to_upper(), func(): Sfx.play("ui_ok"); deploy.emit(), Game.COL.tech, 30, true))
 
 func _card(c: Color) -> Array: var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", Ui.style(Color(.06, .075, .13, .92), Color(c, .5), 1, 10, 14)); body.add_child(p); var v := Ui.col(5); p.add_child(v); return [p, v]
 func _buy(r: Control, label: String, cost: int, cur: int, c: Color, f: Callable) -> void:
@@ -121,8 +128,8 @@ func _cells() -> void:
 
 func _results() -> void:
 	var r := result; var bg := ColorRect.new(); bg.color = Color(0, 0, .02, .78); bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); ui.add_child(bg); var c := CenterContainer.new(); c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); bg.add_child(c); var k: Color = { win = Game.COL.gold, extract = Game.COL.tech, dead = Game.COL.evil }[r.how]; var p := Ui.panel(k, .95); c.add_child(p); var v := Ui.col(12); v.custom_minimum_size.x = 560; p.add_child(v)
-	v.add_child(Ui.label({ win = "O COVEIRO CAIU", extract = "EXTRAÇÃO SEGURA", dead = "VOCÊ FOI LEVADO" }[r.how], 40, k, true)); var s: Dictionary = r.stats; var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 60); v.add_child(g)
-	for x in [["Créditos", "+%d" % r.credits, Game.COL.gold], ["Essência", "+%d" % r.essence, Game.COL.soul], ["Capturas", str(s.caps), Color.WHITE], ["Destruídos", str(s.kills), Color.WHITE], ["Selos", "%d/3" % r.seals, Color.WHITE], ["Tempo", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60], Color.WHITE]]: g.add_child(Ui.label(x[0], 23, Game.COL.dim)); g.add_child(Ui.label(x[1], 23, x[2]))
+	v.add_child(Ui.label({ win = "A MÃE DA CRIPTA DESCANSA" if r.boss == "mae" else "O COVEIRO CAIU", extract = "EXTRAÇÃO SEGURA", dead = "VOCÊ FOI LEVADO" }[r.how], 40, k, true)); var s: Dictionary = r.stats; var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 60); v.add_child(g)
+	for x in [["Créditos", "+%d" % r.credits, Game.COL.gold], ["Essência", "+%d" % r.essence, Game.COL.soul], ["Capturas", str(s.caps), Color.WHITE], ["Destruídos", str(s.kills), Color.WHITE], ["Fase", Game.PHASES[r.phase].get_slice(" ", 0), Color.WHITE], ["Tempo", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60], Color.WHITE]]: g.add_child(Ui.label(x[0], 23, Game.COL.dim)); g.add_child(Ui.label(x[1], 23, x[2]))
 	if r.lost > 0: v.add_child(Ui.para("Ao cair, você perdeu %d créditos. Extrair antes garante tudo." % r.lost, 20, Game.COL.evil))
 	for u in r.get("souls", []): v.add_child(Ui.label("Alma absorvida: " + Game.SOULS[u].name, 23, Game.ENTITIES[u].color.lightened(.2)))
 	for u in r.unlocked: v.add_child(Ui.label("Poder fortalecido: " + Game.POWERS[u].name, 23, Game.COL.soul))

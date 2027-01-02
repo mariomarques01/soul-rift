@@ -19,6 +19,7 @@ var grab_t := 0.0         # sendo arrancado do corpo neste instante
 var alive := true
 var real := true          # ilusões não contam, não capturam
 var can_capture := true
+var big := false          # chefe: não é empurrado, preso nem fotografado
 var solid := false        # preso pelas paredes?
 var exposed := 0.0        # janela de contra-ataque: dano x1.5
 var stun := 0.0

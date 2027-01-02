@@ -4,7 +4,8 @@ Ação sobrenatural em primeira pessoa para celular: capture fantasmas, use os p
 Feito em **Godot 4.7.2** (renderizador Compatibility), jogável no navegador, Android e iOS.
 
 ## Uma partida
-Bunker → Mansão Vesper (salas sorteadas) → quebrar 3 selos → fenda opcional → O Coveiro → extração.
+Bunker → Mansão Vesper (salas sorteadas) → quebrar 3 selos → fenda opcional → Cemitério e O Coveiro → Cripta (3 altares) e a Mãe da Cripta → extração.
+O progresso só anda para a frente: a missão seguinte começa na última fase alcançada (`Game.phase`).
 Dá para extrair antes, a partir do primeiro selo. Ao cair, você perde 65% do que juntou.
 
 ## Controles

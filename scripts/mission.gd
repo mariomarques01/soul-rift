@@ -42,7 +42,11 @@ var wave_alive := 0
 var wave_done := Callable()
 var wave_t := 0.0
 var fighting := false
-var boss: Gravedigger
+var boss: Foe
+var beaten: Array = []     # chefes vencidos nesta missão
+var crypt_root: Catacomb
+var arena_at := GRAVE_AT
+var arena_r := 16.0
 var grave_won := false
 var orbs: Array = []
 var pickups: Array = []
@@ -65,20 +69,29 @@ var haunts := 0
 var ghost: Foe            # quem está assombrando agora
 const RIFT_AT := Vector3(0, 0, 400)
 const GRAVE_AT := Vector3(400, 0, 0)
+const CRYPT_AT := Vector3(800, 0, 0)
 
 func _ready() -> void:
 	first_run = Game.runs == 0
-	we = WorldEnvironment.new(); add_child(we); for k in ["mansion", "rift", "grave"]: envs[k] = Mats.environment(k)
+	we = WorldEnvironment.new(); add_child(we); for k in ["mansion", "rift", "grave", "crypt"]: envs[k] = Mats.environment(k)
 	we.environment = envs.mansion; Fx.attach(self)
 	for k in Game.captured: caps[k] = 0
 	var rng := RandomNumberGenerator.new(); rng.seed = fixed_seed if fixed_seed else randi(); _cast_roster(rng)
-	mansion = Mansion.new(); add_child(mansion); mansion.generate(fixed_seed if fixed_seed else randi())
+	mansion = Mansion.new(); add_child(mansion); if Game.phase == 0: mansion.generate(fixed_seed if fixed_seed else randi())
 	player = Player.new(); player.mission = self; add_child(player); player.snap(mansion.center(mansion.start) + Vector3(0, 0, 3.6), 0); player.died.connect(_on_dead); player.event.connect(_on_event)
 	hud = Hud.new(); hud.player = player; hud.mission = self; var cl := CanvasLayer.new(); add_child(cl); cl.add_child(hud)
-	scares = Scares.new(); scares.m = self; add_child(scares); _populate(); scares.make_mirror(mansion.extras.pick_random()); mansion.cull(room); explored[room] = true; _goal(); Sfx.music("loop_mansion")
-	Soulfx.warm(player.cam); hud.title("MANSÃO VESPER", "Ameaça %d" % Game.threat); Game.runs += 1
-	haunt_t = 20.0 if first_run else randf_range(9, 15)
+	scares = Scares.new(); scares.m = self; add_child(scares); haunt_t = 20.0 if first_run else randf_range(9, 15); Soulfx.warm(player.cam); Game.runs += 1
+	if Game.phase > 0: _resume(); return
+	_populate(); scares.make_mirror(mansion.extras.pick_random()); mansion.cull(room); explored[room] = true; _goal(); Sfx.music("loop_mansion")
+	hud.title("MANSÃO VESPER", "Ameaça %d" % Game.threat)
 	if first_run: later(3.5, func(): hud.toast("Esquerda: andar. Botão de tiro: segure e arraste para mirar atirando." if hud.touch else "WASD anda, mouse olha, clique atira."))
+
+## Começa direto na última fase alcançada.
+func _resume() -> void:
+	broken = 3
+	if Game.phase == 1: grave_root = Graveyard.build(self, GRAVE_AT); _land("grave", GRAVE_AT + Graveyard.START, 0); _grave_in()
+	else: crypt_root = Catacomb.build(self, CRYPT_AT); _land("crypt", CRYPT_AT + Catacomb.START, 0); _crypt_in()
+	_goal()
 
 func later(t: float, f: Callable) -> void:
 	get_tree().create_timer(t, false).timeout.connect(func(): if is_instance_valid(self) and not over: f.call())
@@ -119,8 +132,9 @@ func _make_seal(k: Vector2i) -> void:
 func _goal() -> void:
 	if stage == "mansion": objective = "Quebre os selos  %d/3" % broken if broken < 3 else "Atravesse um portal: não há volta"
 	elif stage == "rift": objective = "Sobreviva à fenda" if fighting else "Pegue o Coração da Fenda"
-	elif boss: objective = "Derrote O Coveiro"
-	elif grave_won: objective = "Entre no portal de extração"
+	elif boss: objective = "Leve a alma da Mãe" if boss.weak else "Derrote " + Game.ENTITIES[boss.id].name
+	elif stage == "crypt": objective = "Entre no portal de extração" if "mae" in beaten else "Silencie os mortos" if fighting else "Acenda os altares  %d/3" % crypt_root.lit if crypt_root.lit < 3 else "Entre na câmara ao norte"
+	elif grave_won: objective = "Desça à cripta ou saia pelo portal azul"
 	else: objective = "Silencie os mortos" if fighting else "Siga pelos corredores  %d/%d" % [grave_root.next, Graveyard.ZONES.size()] if grave_root.next < Graveyard.ZONES.size() else "Vá até a praça da cripta"
 
 # ---- selos e combate
@@ -160,9 +174,9 @@ func _foe_gone(f: Foe, cap: bool) -> void:
 
 ## Espécie nova: a alma já vale nesta missão. As duas primeiras ainda fortalecem o salto e o grito.
 func _absorb(f: Foe) -> void:
-	if f.id == "gravedigger" or caps[f.id] != 1 or Game.captured[f.id] > 0: return
+	if caps[f.id] != 1 or Game.captured[f.id] > 0: return
 	Game.captured[f.id] = maxi(1, Game.captured[f.id]); new_souls.append(f.id); player.cds[f.id] = 0.0; var on := Game.equip_soul(f.id, false); hud.unlock(f.id); hud.toast("%s agora é seu: use o botão novo." % Game.SOULS[f.id].name if on else "%s foi guardada. Equipe no bunker, em PODERES." % Game.SOULS[f.id].name, f.tint.lightened(.3), 5)
-	var n := 0; for k in caps: if k != "gravedigger" and Game.captured[k] > 0: n += 1
+	var n := 0; for k in caps: if not k in ["gravedigger", "mae"] and Game.captured[k] > 0: n += 1
 	for q in [["blink", 1], ["burst", 2]]:
 		if n == q[1] and Game.power_lv[q[0]] < Game.MAX_LV: Game.power_lv[q[0]] += 1; unlocked.append(q[0]); player.cds[q[0]] = 0; return
 
@@ -184,7 +198,7 @@ func threat_behind(f: Foe) -> void: hud.warn_from(f)
 func hud_glitch(t: float) -> void: hud.glitch = t
 func spawn_minion(p: Vector3) -> void:
 	if get_tree().get_nodes_in_group("foes").size() > 7: return
-	var m := Minion.new(); add_child(m); m.setup(self, player, _in_arena(p)); m.home = GRAVE_AT; m.bounds = 17; m.gone.connect(_foe_gone); Fx.ring(m.position, Game.COL.soul, 1.6, .8)
+	var m := Minion.new(); add_child(m); m.setup(self, player, _in_arena(p)); m.home = arena_at; m.bounds = arena_r + 1; m.gone.connect(_foe_gone); Fx.ring(m.position, Game.COL.soul, 1.6, .8)
 ## Morto erguido pelo Necromante, preso à mesma sala.
 func raise_dead(p: Vector3, home: Vector3, r: float) -> Foe:
 	if get_tree().get_nodes_in_group("foes").size() > 6: return null
@@ -204,7 +218,7 @@ func _cast_roster(rng: RandomNumberGenerator) -> void:
 		if k == "bride": Bride.model().free()
 		elif Wraith.T.has(k) and not k in roster: Wraith.model(k).free()
 	for k in roster: Game.met[k] += 1; if Wraith.T.has(k): Wraith.model(k).free() # carrega agora, atrás do escurecimento
-func _in_arena(p: Vector3) -> Vector3: var o := p - GRAVE_AT; o.y = 0; return GRAVE_AT + o.limit_length(16)
+func _in_arena(p: Vector3) -> Vector3: var o := p - arena_at; o.y = 0; return arena_at + o.limit_length(arena_r)
 
 # ---- objetos da missão
 func _open_chest(ch: Node3D) -> void:
@@ -247,16 +261,18 @@ func _switch(to: String, pos: Vector3, yaw: float, after: Callable, gate := Vect
 	await get_tree().create_timer(1.1, false).timeout
 	if over: return
 	if is_instance_valid(portal): portal.queue_free()
-	stage = to; mansion.visible = to == "mansion"; if rift_root: rift_root.visible = to == "rift"
-	if grave_root: grave_root.visible = to == "grave"
-	we.environment = envs[to]; for o in orbs: o.node.queue_free()
-	orbs.clear(); player.snap(pos, yaw); player.bound = { mansion = 0.0, rift = 12.6, grave = 0.0 }[to]; player.bound_c = { mansion = Vector3.ZERO, rift = RIFT_AT, grave = GRAVE_AT }[to]; player.lamp.light_energy = { mansion = 5.5, rift = 2.5, grave = 4.0 }[to]; player.area = Graveyard.AREA if to == "grave" else Rect2()
-	after.call(); await get_tree().create_timer(.95, false).timeout
+	_land(to, pos, yaw); after.call(); await get_tree().create_timer(.95, false).timeout
 	# cai do outro lado
 	player.portal_k = 0; player.air = 2.2; player.fov_k = 2.4; var o := create_tween(); o.tween_property(hud, "tunnel", 0.0, .3); o.parallel().tween_property(hud, "warp", 0.0, .6).set_ease(Tween.EASE_OUT)
 	Fx.flash(pos + Vector3.UP, col, 14, 14, .7); await get_tree().create_timer(.26, false).timeout
 	if over: return
 	Fx.ring(pos, col, 6, .6, 1.8); Fx.spark(pos + Vector3.UP * .2, col, 1.6, .4); Fx.kick(.7); Sfx.play("slam", .7, 1.2); player.locked = false; player.iframe = 1.2; switching = false; _goal()
+
+func _land(to: String, pos: Vector3, yaw: float) -> void:
+	stage = to; mansion.visible = to == "mansion"; if rift_root: rift_root.visible = to == "rift"
+	if is_instance_valid(grave_root): grave_root.visible = to == "grave"
+	we.environment = envs[to]; for o in orbs: o.node.queue_free()
+	orbs.clear(); player.snap(pos, yaw); player.bound = { mansion = 0.0, rift = 12.6, grave = 0.0, crypt = 0.0 }[to]; player.bound_c = { mansion = Vector3.ZERO, rift = RIFT_AT, grave = GRAVE_AT, crypt = CRYPT_AT }[to]; player.lamp.light_energy = { mansion = 5.5, rift = 2.5, grave = 4.0, crypt = 5.0 }[to]; player.area = Graveyard.AREA if to == "grave" else Rect2()
 
 func _enter_rift(m: String, at := Vector3.INF, p: Node3D = null) -> void:
 	rift_root = Node3D.new(); rift_root.position = RIFT_AT; add_child(rift_root); floaters = Arenas.rift(rift_root).floaters
@@ -277,18 +293,35 @@ func _enter_grave(at := Vector3.INF, p: Node3D = null) -> void:
 	grave_root = Graveyard.build(self, GRAVE_AT)
 	_switch("grave", GRAVE_AT + Graveyard.START, 0, func():
 		if rift_root: rift_root.queue_free(); rift_root = null; floaters = []
-		player.dmg_k = 1; player.cd_k = 1; player.dodge_k = 1; mod = ""; Sfx.music("loop_rift", .0); hud.title("CEMITÉRIO VESPER", "Atravesse os corredores até a cripta")
+		_grave_in()
 		, at, Game.COL.soul, p)
+func _plain() -> void: player.dmg_k = 1; player.cd_k = 1; player.dodge_k = 1; mod = ""; Sfx.music("loop_rift", .0)
+func _grave_in() -> void: _plain(); arena_at = GRAVE_AT; arena_r = 16.0; Game.reach(1); hud.title("CEMITÉRIO VESPER", "Atravesse os corredores até a cripta")
+func _enter_crypt(at := Vector3.INF, p: Node3D = null) -> void:
+	crypt_root = Catacomb.build(self, CRYPT_AT); _switch("crypt", CRYPT_AT + Catacomb.START, 0, func():
+		if is_instance_valid(grave_root): grave_root.queue_free(); grave_root = null
+		_crypt_in()
+		, at, Color(1, .55, .2), p)
+func _crypt_in() -> void: _plain(); arena_at = CRYPT_AT; arena_r = 8.8; Game.reach(2); inter = inter.filter(func(i): return i.text == "ACENDER ALTAR"); hud.title("CRIPTA VESPER", "Acenda os três altares")
+func mother_falls() -> void:
+	_goal(); hud.toast("Ela não morre com bala. Chegue perto e segure CAPTURAR.", Game.ENTITIES.mae.color, 8); for m in get_tree().get_nodes_in_group("foes"): if m is Minion: m.die(false)
 ## O Coveiro levanta quando o caçador chega à praça.
-func wake_boss(at: Vector3) -> void:
-	boss = Gravedigger.new(); add_child(boss); boss.setup(self, player, at); boss.spawn_t = 3.0; boss.home = GRAVE_AT; boss.bounds = 15.5; boss.gone.connect(_boss_dead); _goal()
+func wake_boss(at: Vector3, b: Foe = null) -> void:
+	boss = b if b else Gravedigger.new(); add_child(boss); boss.setup(self, player, at); boss.spawn_t = 3.0; boss.home = arena_at; boss.bounds = arena_r - .5; boss.gone.connect(_boss_dead); _goal()
+	if boss is Mother:
+		boss.phase_changed.connect(func(p): hud.toast(["", "", "\"Fiquem quietos. A mãe está aqui.\"", "\"NINGUÉM SAI DO MEU COLO!\""][p], boss.tint)); boss.rise = 1.4
+		later(.7, func(): Sfx.play("scream", 1, .6); Fx.kick(.8); hud.title("A MÃE DA CRIPTA", "Todos os mortos desta casa são filhos dela"); Sfx.music("loop_rift", 1.0)); return
 	boss.phase_changed.connect(func(p): hud.toast(["", "", "\"Ainda há terra para você.\"", "\"TREZE COVAS! TREZE!\""][p], Game.COL.soul))
 	later(.7, func(): Sfx.play("roar"); Fx.kick(.8); hud.title("O COVEIRO", "Guardião da décima terceira cova"); Sfx.music("loop_mansion", 1.0))
 
 func _boss_dead(f: Foe, _c: bool) -> void:
-	boss = null; grave_won = true; grave_root.open_back(); Sfx.music("loop_bunker"); caps.gravedigger += 1; for m in get_tree().get_nodes_in_group("foes"): if m is Minion: m.die(false)
+	boss = null; beaten.append(f.id); caps[f.id] += 1; Sfx.music("loop_bunker"); for m in get_tree().get_nodes_in_group("foes"): if m is Minion: m.die(false)
 	var k := Game.threat_loot(); gain(int(240 * k), int(25 * k), f.center()); Fx.stop(.25); _goal()
-	later(3, func(): var p := GRAVE_AT + Vector3(0, 0, -6); Arenas.portal(self, p, Game.COL.tech, 1.8); Sfx.play("portal"); hud.toast("A noite recua. Extraia-se."); add_gate(p, "EXTRAIR", _ascend.bind(p)))
+	if f.id == "mae": _absorb(f)
+	if f.id == "gravedigger":
+		Game.reach(2); grave_won = true; grave_root.open_back(); _goal(); later(1.6, func():
+			grave_root.open_crypt(); var q := GRAVE_AT + Graveyard.DOOR; var g := Arenas.portal(self, q + Vector3.UP * .55, Color(1, .55, .2), 1.9); hud.toast("A porta da cripta se abriu. Desça, ou saia pelo portal azul com o que já ganhou.", Color(1, .7, .4), 7); add_gate(q, "DESCER À CRIPTA", func(): _enter_crypt(q, g)))
+	var fid := f.id; later(3, func(): var p := arena_at + (Vector3(8, 0, 3) if fid == "gravedigger" else Vector3(0, 0, -3)); Arenas.portal(self, p, Game.COL.tech, 1.8); Sfx.play("portal"); add_gate(p, "EXTRAIR", _ascend.bind(p)); if fid == "mae": hud.toast("A casa ficou em silêncio. Extraia-se."))
 
 func _ascend(at: Vector3) -> void:
 	switching = true; player.locked = true; player.iframe = 9; Sfx.play("warp", 1, 1, 0); hud.warp_color(Game.COL.tech); var t := create_tween().set_parallel(); t.tween_property(player, "global_position", Vector3(at.x, player.global_position.y, at.z), .8).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC); t.tween_property(player, "portal_k", 1.0, .9); t.tween_property(hud, "warp", 1.0, .9); t.tween_property(hud, "tunnel", 1.0, .5).set_delay(.6)
@@ -298,10 +331,10 @@ func _on_dead() -> void: Sfx.music(""); later(2.2, func(): finish("dead"))
 
 func finish(how: String) -> void:
 	if over: return
-	over = true; player.locked = true; Engine.time_scale = 1; var k := .35 if how == "dead" else 1.0; var r := { how = how, credits = int(loot.credits * k), essence = int(loot.essence * k), lost = int(loot.credits * (1 - k)), caps = caps, souls = new_souls, unlocked = unlocked, seals = broken, time = time, stats = player.stats, next = false }
+	over = true; player.locked = true; Engine.time_scale = 1; var k := .35 if how == "dead" else 1.0; var r := { how = how, credits = int(loot.credits * k), essence = int(loot.essence * k), lost = int(loot.credits * (1 - k)), boss = beaten[-1] if beaten else "", phase = Game.phase, caps = caps, souls = new_souls, unlocked = unlocked, seals = broken, time = time, stats = player.stats, next = false }
 	Game.credits += r.credits; Game.essence += r.essence
 	for c in caps: Game.captured[c] += caps[c] - (1 if c in new_souls else 0) # a primeira já foi contada na hora
-	if how == "win": Game.wins += 1; if Game.threat == Game.threat_max and Game.threat_max < 10: Game.threat_max += 1; r.next = true
+	if beaten: Game.wins += 1; if Game.threat == Game.threat_max and Game.threat_max < 10: Game.threat_max += 1; r.next = true
 	Game.save_game(); hud.fade(1, .6); await get_tree().create_timer(.7).timeout; finished.emit(r)
 
 func _on_event(e: String) -> void:
@@ -329,7 +362,7 @@ func _physics_process(dt: float) -> void:
 	for o in orbs.duplicate():
 		var n: Node3D = o.node; o.t -= dt
 		if o.h and o.t > 2.2: o.v = o.v.lerp((pc - n.global_position).normalized() * o.v.length(), dt * 1.6)
-		var nx: Vector3 = n.global_position + o.v * dt; if stage == "mansion" and not player.clear_line(n.global_position, nx): o.t = 0
+		var nx: Vector3 = n.global_position + o.v * dt; if stage in ["mansion", "crypt"] and not player.clear_line(n.global_position, nx): o.t = 0
 		n.global_position = nx
 		if n.global_position.distance_to(pc) < .68 and player.hurt(o.d, o.v.normalized()): o.t = 0
 		if o.t <= 0: Fx.spark(n.global_position, o.c, .5); n.queue_free(); orbs.erase(o)
@@ -352,6 +385,7 @@ func _physics_process(dt: float) -> void:
 	_waves(dt); _interact(dt); _haunt(dt)
 	if stage == "mansion": _rooms()
 	elif stage == "grave": grave_root.tick(dt)
+	elif stage == "crypt": crypt_root.tick(dt)
 	if mod == "hunger" and fighting: player.add_corruption(dt * 1.6)
 	_drift(dt)
 
