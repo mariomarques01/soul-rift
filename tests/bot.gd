@@ -19,11 +19,11 @@ func _end(r: Dictionary) -> void:
 	print("bot seed %d %s: %s em %.0fs | dano %.0f capt %d kills %d cr %d ess %d poderes %s | sustos %s" % [sd, mode, r.how, r.time, s.dmg_taken, s.caps, s.kills, r.credits, r.essence, r.unlocked, m.scares.log]); get_tree().quit(0 if r.how == want or (mode != "die" and r.how == "dead" and "--mortal" in OS.get_cmdline_user_args()) else 1)
 func _physics_process(dt: float) -> void:
 	if m.over: return
-	var rk: int = { mansion = 0, rift = 0, grave = 1, crypt = 2, church = 3 }[m.stage]; if rk < rank: printerr("FALHOU: voltou para ", m.stage); get_tree().quit(1)
+	var rk: int = { mansion = 0, grave = 1, crypt = 2, church = 3 }[m.stage]; if rk < rank: printerr("FALHOU: voltou para ", m.stage); get_tree().quit(1)
 	rank = rk
 	t += dt; var c: Dictionary = p.cmd; for k in c: c[k] = Vector2.ZERO if k == "move" else false
 	if mode in ["full", "close"] and not "--mortal" in OS.get_cmdline_user_args(): p.hp = maxf(p.hp, 40)
-	if t > (700 if first < 2 else 400): printerr("TRAVOU seed %d fase %s sala %s selos %d pos %s alvo %s luta %s vivos %d portas %s mod %s seres %s troca %s" % [sd, [m.stage, m.beaten, m.grave_won, m.time], m.room, m.broken, p.global_position, m.cur.get("text", ""), m.fighting, m.wave_alive, m.inter.map(func(i): return [i.text, i.pos]), m.mod, get_tree().get_nodes_in_group("foes").map(func(f): return [f.id, f.state, f.hp, f.weak, f.real, f.spawn_t, f.rite, f.global_position]), [m.switching, p.dead, p.locked, p.rites.kind]]); get_tree().quit(1)
+	if t > (700 if first < 2 else 400): printerr("TRAVOU seed %d fase %s sala %s selos %d pos %s alvo %s luta %s vivos %d portas %s seres %s troca %s" % [sd, [m.stage, m.beaten, m.grave_won, m.time], m.room, m.broken, p.global_position, m.cur.get("text", ""), m.fighting, m.wave_alive, m.inter.map(func(i): return [i.text, i.pos]), get_tree().get_nodes_in_group("foes").map(func(f): return [f.id, f.state, f.hp, f.weak, f.real, f.spawn_t, f.rite, f.global_position]), [m.switching, p.dead, p.locked, p.rites.kind]]); get_tree().quit(1)
 	if p.dead or m.switching: return
 	if p.grip: c.free = fmod(t, .16) < .08; c.purify = fmod(t, 3) < .1; return
 	var fs := get_tree().get_nodes_in_group("foes")
@@ -37,7 +37,7 @@ func _physics_process(dt: float) -> void:
 	if i.is_empty(): return
 	_goto(i.pos, i.r * .7, dt)
 func _next() -> Dictionary:
-	var order := ["ABSORVER CORAÇÃO", "ABRIR BAÚ", "LER", "QUEBRAR SELO", "PURIFICAR", "FECHAR A FENDA" if mode == "close" else "ENTRAR NA FENDA", "SEGUIR PARA O CEMITÉRIO", "ABRIR O CEMITÉRIO"]
+	var order := ["ABRIR BAÚ", "LER", "QUEBRAR SELO", "PURIFICAR", "ABRIR O CEMITÉRIO"]
 	if mode == "early" and m.broken > 0 or m.stage == "grave": order = ["EXTRAIR"] if mode != "full" else ["DESCER À CRIPTA"]
 	if m.stage == "crypt": order = ["ACENDER ALTAR", "SUBIR À IGREJA" if mode == "full" else "EXTRAIR"]
 	if m.stage == "church": order = ["TOCAR SINO", "EXTRAIR"]
@@ -45,7 +45,7 @@ func _next() -> Dictionary:
 	for o in order:
 		var b := {}; var bd := 1e9
 		for i in m.inter:
-			if i.text != o or (o == "ABRIR O CEMITÉRIO" and m.broken < 3) or (m.stage == "grave" and i.pos.x < 200) or (m.stage == "crypt" and i.pos.x < 600) or (m.stage == "church" and i.pos.x < 1100) or (m.stage == "rift" and i.pos.z < 300): continue
+			if i.text != o or (o == "ABRIR O CEMITÉRIO" and m.broken < 3) or (m.stage == "grave" and i.pos.x < 200) or (m.stage == "crypt" and i.pos.x < 600) or (m.stage == "church" and i.pos.x < 1100): continue
 			var d: float = i.pos.distance_to(p.global_position); if d < bd: bd = d; b = i
 		if b: return b
 	return {}

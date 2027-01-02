@@ -87,7 +87,7 @@ static func prop(n: String, parent: Node, pos := Vector3.ZERO, rot := 0.0, scale
 		for s in m.mesh.get_surface_count():
 			var src := m.mesh.surface_get_material(s); var k := "p%d%s" % [src.get_instance_id(), tint.to_html()]
 			if not _c.has(k):
-				var d: BaseMaterial3D = src.duplicate(); d.albedo_color = tint; d.roughness = 0.85; _c[k] = d
+				_c[k] = shader("prop", { tex = (src as BaseMaterial3D).albedo_texture, tint = tint })
 			m.set_surface_override_material(s, _c[k])
 		var t := Transform3D.IDENTITY; var q: Node = m
 		while q != o: t = (q as Node3D).transform * t; q = q.get_parent()
@@ -104,9 +104,8 @@ static func environment(kind: String) -> Environment:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.fog_enabled = true; e.fog_sky_affect = 0.25
 	e.background_mode = Environment.BG_COLOR; e.background_color = Color(0.008, 0.01, 0.018)
 	match kind:
-		"mansion": e.ambient_light_color = Color(0.5, 0.55, 0.74); e.ambient_light_energy = 1.5; e.fog_light_color = Color(0.03, 0.045, 0.08); e.fog_density = 0.022
+		"mansion": e.ambient_light_color = Color(0.5, 0.55, 0.74); e.ambient_light_energy = 1.85; e.fog_light_color = Color(0.03, 0.045, 0.08); e.fog_density = 0.022
 		"bunker": e.ambient_light_color = Color(0.42, 0.52, 0.68); e.ambient_light_energy = 1.3; e.fog_light_color = Color(0.02, 0.05, 0.09); e.fog_density = 0.03
-		"rift": e.ambient_light_color = Color(0.62, 0.4, 1.0); e.ambient_light_energy = 1.2; e.fog_light_color = Color(0.16, 0.05, 0.28); e.fog_density = 0.012; _sky(e, { top = Color(0.03, 0.0, 0.08), hor = Color(0.2, 0.05, 0.32), neb = Color(0.5, 0.15, 0.9), nebula = 1.0, moon = 0.0 })
 		"crypt": e.ambient_light_color = Color(0.50, 0.54, 0.60); e.ambient_light_energy = 2.5; e.fog_light_color = Color(0.010, 0.022, 0.026); e.fog_density = 0.036; e.background_color = Color(.004, .008, .01)
 		"church": e.ambient_light_color = Color(0.46, 0.53, 0.70); e.ambient_light_energy = 1.9; e.fog_light_color = Color(0.022, 0.032, 0.055); e.fog_density = 0.017; e.background_color = Color(.006, .009, .018)
 		"grave": e.ambient_light_color = Color(0.4, 0.52, 0.75); e.ambient_light_energy = 1.3; e.fog_light_color = Color(0.06, 0.095, 0.13); e.fog_density = 0.024; _sky(e, {})

@@ -10,6 +10,8 @@ const BOLT := 5
 const EYE := 6
 const CLAW := 7
 const SMOKE := 8
+const AURA := 13
+const COMET := 14
 static var _arc := {}
 static var _ball: SphereMesh
 static var _link: TorusMesh

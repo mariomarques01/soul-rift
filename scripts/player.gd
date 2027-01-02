@@ -48,7 +48,7 @@ var run_k := 0.0
 var look_idle := 0.0       # tempo desde o último gesto de câmera
 var cam_yaw := 0.0
 var cam_pitch := 0.0
-var portal_k := 0.0        # travessia da fenda
+var portal_k := 0.0        # travessia do portal
 var target: Foe
 var weak_target: Foe
 var locked := false
@@ -64,9 +64,6 @@ var fov_k := 0.0
 var god := false
 var hide_body := 0.0
 var stats := { shots = 0, hits = 0, dmg_taken = 0.0, kills = 0, caps = 0 }
-var dmg_k := 1.0
-var cd_k := 1.0
-var dodge_k := 1.0
 var assist_t: Foe
 
 func _ready() -> void:
@@ -97,7 +94,7 @@ func _physics_process(dt: float) -> void:
 	run_k = move_toward(run_k, 1.0 if mv.length() > .93 and mv.y < .35 and combat_t <= 0 and not rites.busy() else 0.0, dt * 3.5)
 	var sp := SPEED * (1 + .42 * run_k) * (.25 if rites.busy() else 1.0) * (1.25 if demon > 0 else .6 if crash > 0 else 1.0) * (.35 if weak_target and cmd.use else 1.0) * (.82 if combat_t > 0 and fire_t > 0 else 1.0)
 	var v := wish * sp
-	if dodge_t > 0: v = dodge_dir * 11.5 * dodge_k * clampf(dodge_t / .2, .35, 1)
+	if dodge_t > 0: v = dodge_dir * 11.5 * clampf(dodge_t / .2, .35, 1)
 	velocity = velocity.lerp(v, 1 - exp(-dt * (45.0 if dodge_t > 0 else 13.0 if v.length() > velocity.length() * .6 else 15.0))); knock = knock.lerp(Vector3.ZERO, 1 - exp(-dt * 5)); velocity += knock * minf(1, dt * 30); velocity.y = 0; move_and_slide(); global_position.y = bound_c.y
 	if bound > 0:
 		var o := global_position - bound_c; o.y = 0
@@ -109,7 +106,7 @@ func _physics_process(dt: float) -> void:
 
 func _timers(dt: float) -> void:
 	fire_t = maxf(0, fire_t - dt); dodge_t = maxf(0, dodge_t - dt); dodge_cd = maxf(0, dodge_cd - dt); iframe = maxf(0, iframe - dt); combat_t = maxf(0, combat_t - dt); hurt_fx = move_toward(hurt_fx, 0, dt * 1.8); mark = maxf(0, mark - dt * 4.5)
-	for k in cds: cds[k] = maxf(0, cds[k] - dt * (3.0 if demon > 0 else 1.0) * cd_k)
+	for k in cds: cds[k] = maxf(0, cds[k] - dt * (3.0 if demon > 0 else 1.0))
 	energy = minf(energy_max, energy + dt * (5.0 if combat_t > 0 else 9.0))
 	if reload_t > 0:
 		reload_t -= dt
@@ -138,7 +135,7 @@ func become_demon() -> void:
 	if demon > 0 or crash > 0: return
 	demon = DEMON_TIME; corruption = 100; energy = energy_max; reload_t = 0; ammo = wdata().clip; iframe = .8; Sfx.play("roar", 1, 1.3); Sfx.play("burst", .8); Fx.kick(.8); Fx.ring(global_position, Game.COL.evil, 8, .7, 2); Fx.flash(global_position + Vector3.UP, Game.COL.evil, 10, 14, .6); _paint(); _blast(5, 30, 4); event.emit("demon")
 
-func _dmg() -> float: return Game.corruption_dmg(corruption) * (1.9 if demon > 0 else 1.0) * (.7 if crash > 0 else 1.0) * dmg_k
+func _dmg() -> float: return Game.corruption_dmg(corruption) * (1.9 if demon > 0 else 1.0) * (.7 if crash > 0 else 1.0)
 
 # ---- alvo e mira
 func _target(_dt: float) -> void:

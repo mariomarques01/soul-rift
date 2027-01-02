@@ -24,6 +24,15 @@ var wa := PackedVector4Array([Vector4(0, 0, 0, 1), Vector4(0, 0, 0, 1), Vector4(
 var wv := PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])
 var wi := 0
 var jolt := 0.0
+## Ectoplasma que sobe em volta do corpo e fica para trás quando ele anda.
+var aura_m: ShaderMaterial
+var aura_k := 1.0
+func aura(c: Color, r: float, h: float, k := 1.0) -> void:
+	aura_k = k; aura_m = Soulfx.mat(Soulfx.AURA, c.lerp(Color(.62, .74, 1.0), .35), c * .5, 1.0, k); aura_m.set_shader_parameter("upright", true); aura_m.render_priority = -2; var q := Soulfx.quad(self, aura_m); q.scale = Vector3(r * 2.1, h * .66, 1); q.position.y = h * .58; q.extra_cull_margin = 2; q.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+func _aura() -> void:
+	var al = mat.get_shader_parameter("alpha"); var di = mat.get_shader_parameter("dissolve"); var py = mat.get_shader_parameter("pyre"); aura_m.set_shader_parameter("power", aura_k * (al if al != null else 1.0) * (1.0 - (di if di != null else 0.0)) * (1.0 - minf(1, 1.6 * (py if py != null else 0.0))))
+	var cm := get_viewport().get_camera_3d() if is_inside_tree() else null; if cm and gait: aura_m.set_shader_parameter("lean", Vector2(clampf(gait.vel.dot(cm.global_basis.x) * .16, -.9, .9), 0))
+
 ## Fogo da purificação, 0 a 1, dos pés à cabeça.
 func pyre(k: float, h: float) -> void:
 	for m in [mat, pre]: if m: m.set_shader_parameter("pyre", k); m.set_shader_parameter("tall", h)
@@ -79,6 +88,7 @@ func flinch(k: float, side := 0.0, back := 1.0) -> void:
 
 func _process(dt: float) -> void:
 	if pre: for k in ["dissolve", "alpha"]: var v = mat.get_shader_parameter(k); if v != null: pre.set_shader_parameter(k, v)
+	if aura_m: _aura()
 	dt = minf(dt, .033); t += dt; twitch = maxf(0, twitch - dt); if not human and randf() < dt * .28: twitch = .16
 	if gait: gait.sense(dt); gait.layer(dt)
 	for b in bones:

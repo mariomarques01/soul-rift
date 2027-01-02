@@ -9,6 +9,7 @@ var split := false
 var side := 1.0
 var yaw := 0.0
 var shots := 0
+var skip_t := 2.5
 const PALE := Color("b9d4ff")
 const P := {
 	idle = { chest = Vector3(4, 0, 0), head = Vector3(8, 0, 9), jaw = Vector3(-14, 0, 0), "arm.l" = Vector3(10, 0, 6), "fore.l" = Vector3(28, 0, 4), "hand.l" = Vector3(18, 0, 0) },
@@ -57,7 +58,7 @@ func think(dt: float) -> void:
 		"idle", "stalk":
 			face(d, dt, 6); heat = move_toward(heat, 0, dt * 2); var want := 6.5
 			var mv := dir.cross(Vector3.UP) * side * 1.7 + dir * clampf(dist - want, -1, 1) * 2.4
-			glide(mv * speed_k, dt, 3.0)
+			glide(mv * speed_k, dt, 3.0); skip_t -= dt; if skip_t <= 0 and dist > 4: skip_t = randf_range(2, 4); Fx.afterimage(body, tint, .5); body.jolt = .9; body.twitch = .25; position += mv.normalized() * .9; reset_physics_interpolation()
 			if fmod(st, 3.0) < dt: side = -side
 			if cool <= 0:
 				if dist < 7.5 and (shots >= 2 or randf() < .35): shots = 0; yaw = atan2(d.x, d.z); go("scream"); Fx.warn(global_position, 7.5, .95 / speed_k, Color("ff4fa8"), .5, yaw + PI); Sfx.at("charge", global_position, .8, .8)

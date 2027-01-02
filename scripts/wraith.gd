@@ -27,6 +27,16 @@ const P := {
 	hold = { chest = Vector3(-14, 0, 0), head = Vector3(-2, 0, 18), "arm.r" = Vector3(-114, 0, 0), "fore.r" = Vector3(-4, 0, 0), "hand.r" = Vector3(26, 0, 0), "arm.l" = Vector3(-34, 0, 40), "fore.l" = Vector3(-22, 0, 0) },
 	weak = { chest = Vector3(42, 0, 4), head = Vector3(24, 10, 0), "arm.l" = Vector3(-50, 0, -6), "fore.l" = Vector3(-56, 0, 0), "arm.r" = Vector3(-18, 0, 4) },
 }
+## Postura de cada um, para ninguém ficar parado igual ao outro.
+const SIG := {
+	bruxa = { idle = { chest = Vector3(24, 10, 0), head = Vector3(-20, -14, 10), "arm.l" = Vector3(-52, 0, 20), "fore.l" = Vector3(-58, 0, 0), "hand.l" = Vector3(-30, 0, 0), "arm.r" = Vector3(-26, 0, -8), "fore.r" = Vector3(-30, 0, 0) }, stalk = { chest = Vector3(30, -8, 0), head = Vector3(-28, 12, -12), "arm.l" = Vector3(-78, 0, 16), "fore.l" = Vector3(-34, 0, 0), "hand.l" = Vector3(-38, 0, 0), "arm.r" = Vector3(-28, 0, -10), "fore.r" = Vector3(-28, 0, 0), skirt = Vector3(-10, 0, 0) } },
+	ceifador = { idle = { chest = Vector3(8, 6, 0), head = Vector3(14, 0, 12), "arm.l" = Vector3(-18, 0, 12), "fore.l" = Vector3(-24, 0, 0), "hand.l" = Vector3(10, 0, 0), "arm.r" = Vector3(-34, 0, -14), "fore.r" = Vector3(-44, 0, 0) }, stalk = { chest = Vector3(16, 12, 0), head = Vector3(6, -10, -10), "arm.l" = Vector3(-84, 0, 6), "fore.l" = Vector3(-10, 0, 0), "hand.l" = Vector3(-24, 0, 0), "arm.r" = Vector3(-30, 0, -18), "fore.r" = Vector3(-50, 0, 0), skirt = Vector3(-10, 0, 0) } },
+	carcereiro = { idle = { chest = Vector3(26, 0, 6), head = Vector3(18, 0, -14), "arm.l" = Vector3(-22, 0, 8), "fore.l" = Vector3(-8, 0, 0), "arm.r" = Vector3(-14, 0, -4), "fore.r" = Vector3(-6, 0, 0) }, stalk = { chest = Vector3(34, 8, 6), head = Vector3(-18, -6, -16), "arm.l" = Vector3(-46, 0, 22), "fore.l" = Vector3(-20, 0, 0), "arm.r" = Vector3(-20, 0, -14), "fore.r" = Vector3(-12, 0, 0), skirt = Vector3(-8, 0, 0) } },
+	necromante = { idle = { chest = Vector3(-6, 0, 0), head = Vector3(18, 0, 0), "arm.l" = Vector3(-44, 0, 22), "fore.l" = Vector3(-62, 0, 0), "hand.l" = Vector3(34, 0, 0) }, stalk = { chest = Vector3(-4, 6, 0), head = Vector3(12, -8, 8), "arm.l" = Vector3(-58, 0, 40), "fore.l" = Vector3(-50, 0, 0), "hand.l" = Vector3(40, 0, 0), skirt = Vector3(-8, 0, 0) } },
+	imitador = { idle = { chest = Vector3(4, 24, 0), head = Vector3(4, -30, 34), "arm.l" = Vector3(4, 0, 3), "fore.l" = Vector3(-4, 0, 0), "arm.r" = Vector3(-10, 0, -22), "fore.r" = Vector3(-96, 0, 0), "hand.r" = Vector3(-30, 0, 0) }, stalk = { chest = Vector3(12, -18, 0), head = Vector3(-6, 22, -36), "arm.l" = Vector3(-10, 0, 14), "fore.l" = Vector3(-88, 0, 0), "hand.l" = Vector3(-40, 0, 0), "arm.r" = Vector3(6, 0, -3), "fore.r" = Vector3(-8, 0, 0) } },
+	devorador = { idle = { chest = Vector3(-14, 0, 0), head = Vector3(-18, 0, -10), "arm.l" = Vector3(-34, 0, -10), "fore.l" = Vector3(-72, 0, 0), "hand.l" = Vector3(-10, 0, 0) }, stalk = { chest = Vector3(10, 0, 4), head = Vector3(-26, 0, 12), jaw = Vector3(12, 0, 0), "arm.l" = Vector3(-60, 0, 36), "fore.l" = Vector3(-36, 0, 0), "hand.l" = Vector3(-30, 0, 0), skirt = Vector3(-6, 0, 0) } },
+	infernal = { idle = { chest = Vector3(18, 0, 0), head = Vector3(-16, 0, 6), "arm.l" = Vector3(-8, 0, 34), "fore.l" = Vector3(-52, 0, 0), "hand.l" = Vector3(-34, 0, 0) }, stalk = { chest = Vector3(32, 10, 0), head = Vector3(-30, -6, -6), "arm.l" = Vector3(-40, 0, 44), "fore.l" = Vector3(-44, 0, 0), "hand.l" = Vector3(-40, 0, 0), "arm.r" = Vector3(-12, 0, -40), "fore.r" = Vector3(-60, 0, 0), skirt = Vector3(-12, 0, 0) } },
+}
 const FACE := { chest = Vector3(4, 0, 0), head = Vector3(0, 0, 6), "arm.l" = Vector3(-96, 0, 12), "fore.l" = Vector3(-22, 0, 0), "hand.l" = Vector3(-26, 0, 0) }
 
 var body: SpectreModel
@@ -69,7 +79,7 @@ func _paint() -> void: mat.set_shader_parameter("alpha", fade); mat.set_shader_p
 
 ## Pose da cena. Passos, voo e tecido ficam com o Gait, que lê o deslocamento do corpo.
 func _pose(s: String, dt: float) -> void:
-	var p: Dictionary = P.get(s, P.idle).duplicate()
+	var p: Dictionary = (SIG[id][s] if SIG.has(id) and SIG[id].has(s) else P.get(s, P.idle)).duplicate()
 	if id == "rastejante":
 		var up := s in ["wind", "cast", "raise", "seize"]; p = { chest = Vector3(-26 if up else 0, 0, 0), head = Vector3(-18 if up else 0, 0, 0), tail = Vector3(16 if s == "weak" else 0, 0, 0) }
 		if up: for q in [["l", 1.0], ["r", -1.0]]: p["leg1." + q[0]] = Vector3(-58, 0, 24 * q[1]); p["shin1." + q[0]] = Vector3(-26 + 18 * sin(st * 20), 0, 0)
@@ -105,7 +115,7 @@ func _blast(at: Vector3, r: float, delay: float, amt: float) -> void:
 		Fx.pillar(at, col, r * .75, 3.4, .6); Fx.spark(at + Vector3.UP * .4, col, 1.3, .9); Fx.flash(at + Vector3.UP, col, 8, 8, .35); Sfx.at("burst", at, .9, .8); Fx.kick(.25)
 		var d: Vector3 = p.global_position - at; d.y = 0; if d.length() < r: p.hurt(v, d.normalized()))
 func _sweep(reach: float, ang: float, amt: float, force := 9.0) -> void:
-	Sfx.at("slash", global_position, 1.1, .7); Fx.kick(.3); if strike(reach, ang, amt): player.knock = Vector3(sin(yaw), 0, cos(yaw)) * force
+	Sfx.at("slash", global_position, 1.1, .7); Fx.kick(.3); Fx.sweep(global_position + Vector3.UP * height * .52, yaw, tint.lerp(Color(1, .5, .45), .35), reach, ang, -.35 if id == "ceifador" else .25); if strike(reach, ang, amt): player.knock = Vector3(sin(yaw), 0, cos(yaw)) * force
 func _wind(reach: float, ang: float, t: float) -> void: yaw = atan2(to_player().x, to_player().z); did = false; go("wind"); Fx.warn(global_position, reach, t, tint.lerp(Color.RED, .4), ang, yaw + PI); Sfx.at("charge", global_position, .8, .9)
 func _place(at: Vector3) -> void:
 	if bounds > 0: var o := at - home; o.y = 0; at = home + o.limit_length(bounds - .4)
@@ -113,7 +123,7 @@ func _place(at: Vector3) -> void:
 
 func think(dt: float) -> void:
 	cool -= dt; tick -= dt; var d := to_player(); var L := d.length(); var dir := d.normalized(); var seen := _seen(); seen_t = seen_t + dt if seen else 0.0
-	if bound_t <= 0 and c.fl: body.position.y = .08 + sin(st * 2.0) * .07
+	if bound_t <= 0 and c.fl: body.position.y = .13 + sin(st * 1.7) * .09 + sin(st * .63) * .05
 	elif not c.fl and state != "leap": body.position.y = 0
 	_burning(dt)
 	match state:
@@ -124,15 +134,15 @@ func think(dt: float) -> void:
 				mat.set_shader_parameter("dissolve", 0.0); var b: Vector3 = player.aim_back(); _place(player.global_position + (b.rotated(Vector3.UP, randf_range(-1.3, 1.3)) * randf_range(3.6, 5.0) if id == "crianca" else b * 2.9)); seen_t = 0; cool = minf(cool, .35); Sfx.at(c.vo[0], global_position, 1.2); go("stalk")
 		"wind": _wind_up(dt, dir)
 		"lunge":
-			position += aim * (14.0 if id != "infernal" else 12.5) * dt
+			position += aim * (14.0 if id != "infernal" else 12.5) * dt; _trail(dt)
 			if id == "infernal" and tick <= 0: tick = .11; _ignite(global_position)
 			if not did and to_player().length() < radius + .95:
 				did = player.hurt(dmg({ crianca = 11, infernal = 21 }.get(id, 17)), aim)
-				if did: player.knock = aim * (4.0 if id == "crianca" else 13.0)
+				if did: Fx.claw(tint); player.knock = aim * (4.0 if id == "crianca" else 13.0)
 				if did and id == "crianca": player.energy = maxf(0, player.energy - 22); mission.hud_glitch(.8); Sfx.play("laugh", .9, 1.3)
 			if st > (.75 if id == "infernal" else .3): go("recover"); exposed = 1.2; n = 0
 		"roll":
-			position += aim * 9 * dt * (1 - st / .4); if st > .4: go("stalk"); cool = minf(cool, .3)
+			_trail(dt); position += aim * 9 * dt * (1 - st / .4); if st > .4: go("stalk"); cool = minf(cool, .3)
 		"aim": # o Imitador copia o seu tiro: a linha trava pouco antes do disparo
 			if st < .48: face(d, dt, 12); aim = (player.global_position + Vector3.UP * 1.25 - hand()).normalized()
 			if tick <= 0: tick = .04; Fx.beam(hand(), hand() + aim * 14, Color(1, .2, .5) if st < .48 else Color(1.5, 1, 1), .018 if st < .48 else .04, .06)
@@ -158,7 +168,7 @@ func think(dt: float) -> void:
 			if L > 2.4: player.knock = -dir * 11
 			if L <= 2.4 or st > .8: _unline(); _blast(global_position + dir * 1.5, 2.5, .62, 20); _wind(2.6, .8, .62)
 		"leap":
-			var k := clampf(st / .5, 0, 1); var q := from.lerp(aim, k); position = Vector3(q.x, home.y, q.z); body.position.y = sin(PI * k) * 1.7
+			_trail(dt); var k := clampf(st / .5, 0, 1); var q := from.lerp(aim, k); position = Vector3(q.x, home.y, q.z); body.position.y = sin(PI * k) * 1.7
 			if k >= 1: body.position.y = 0; Sfx.at("slam", global_position, .9, 1.3); Fx.kick(.35); Fx.ring(global_position, tint, 2.6, .4, 1.5); strike(2.1, PI, 17); go("recover"); exposed = 1.0
 		"recover":
 			if line: _unline()
@@ -167,6 +177,17 @@ func think(dt: float) -> void:
 	elif s in ["leap", "roll"]: s = "lunge"
 	if not (id == "sem_rosto" and state in ["idle", "stalk"] and seen): _pose(s, dt)
 	_paint()
+
+## Rastro de silhuetas nos movimentos bruscos.
+var tr := 0.0
+func _trail(dt: float) -> void:
+	tr -= dt; if tr <= 0 and Game.opt.quality > 0: tr = .075; Fx.afterimage(body, tint, .30)
+## O corpo falha como imagem de fita velha e reaparece um passo adiante.
+var skip_t := randf_range(1.6, 3.2)
+func _skip(dt: float, mv: Vector3, L: float) -> void:
+	skip_t -= dt; if skip_t > 0 or mv.length() < .3: return
+	skip_t = randf_range(1.5, 3.4) / speed_k; var v := mv.normalized() * (1.5 if L > 4.5 else .9); if L < 3.2 or not player.clear_line(global_position + Vector3.UP, global_position + v * 1.35 + Vector3.UP): return
+	Fx.afterimage(body, tint, .45); body.jolt = 1.0; body.twitch = .3; position += v; reset_physics_interpolation(); Sfx.at("teleport", global_position, .18, 2.0)
 
 func _hunt(dt: float, d: Vector3, L: float, dir: Vector3, seen: bool) -> void:
 	heat = move_toward(heat, 0, dt * 2); fade = move_toward(fade, 1, dt * 3); var sp: float = c.v * speed_k; var mv := Vector3.ZERO
@@ -185,7 +206,8 @@ func _hunt(dt: float, d: Vector3, L: float, dir: Vector3, seen: bool) -> void:
 	face(d, dt, 7)
 	if c.far > 0: mv = dir * clampf(L - c.far, -1, 1) + dir.cross(Vector3.UP) * side * .75; if fmod(st, 2.6) < dt: side = -side
 	elif L > 1.9: mv = dir
-	glide(mv * sp, dt, 3.5 if c.fl else 6.0); if cool > 0: return
+	glide(mv * sp, dt, 3.5 if c.fl else 6.0); if id != "rastejante" and id != "crianca": _skip(dt, mv, L)
+	if cool > 0: return
 	match id:
 		"crianca":
 			if L < 5.5: aim = dir; _wind(3.4, .25, .55); Sfx.at("laugh", global_position, 1, 1.3)
@@ -210,7 +232,7 @@ func _hunt(dt: float, d: Vector3, L: float, dir: Vector3, seen: bool) -> void:
 			else: did = false; n = 0; go("cast"); Sfx.at("roar", global_position, .8)
 
 func _wind_up(dt: float, dir: Vector3) -> void:
-	heat = minf(1, st * 1.6)
+	heat = minf(1, st * 1.6); if st - dt <= 0.02 and st > 0: Fx.burst(global_position + Vector3.UP * (c.eye + body.position.y) + global_basis.z * (.25 + c.get("fz", 0.0)), Vector3.ZERO, Color(1, .22, .14), .55, .32)
 	match id:
 		"rastejante":
 			face(dir, dt, 10); if st > .5: from = position; aim = player.global_position + player.velocity * .25; aim = home + (aim - home).limit_length(bounds) if bounds > 0 else aim; Fx.warn(aim * Vector3(1, 0, 1) + Vector3.UP * player.global_position.y, 2.1, .5, tint); go("leap"); Sfx.at("scream", global_position, .5, 1.6)

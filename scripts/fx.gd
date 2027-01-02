@@ -99,6 +99,24 @@ func burst(at: Vector3, d: Vector3, c: Color, size: float, dur := .16) -> void:
 	if not ok(): return
 	var cam := get_viewport().get_camera_3d(); var m := Soulfx.mat(11, c, Color.BLACK, .15, 1.3); var n := Soulfx.quad(root, m); n.global_position = at - d * .12; if cam: n.global_basis = cam.global_basis.rotated(cam.global_basis.z, randf() * TAU)
 	n.scale = Vector3.ONE * size; var t := n.create_tween(); t.tween_method(func(v): m.set_shader_parameter("prog", v), .15, 1.0, dur).set_ease(Tween.EASE_OUT); t.tween_callback(n.queue_free)
+## Garras riscam a visão.
+func claw(c: Color) -> void:
+	var cam := get_viewport().get_camera_3d(); if cam == null: return
+	var n := Soulfx.face(cam, Soulfx.CLAW, cam.global_position - cam.global_basis.z * .55 + cam.global_basis.x * randf_range(-.08, .08), c.lerp(Color(1, .12, .08), .7), Color.BLACK, .36, .55, 1.08, randf_range(-.5, .5) + (PI if randf() < .5 else 0.0)); n.layers = 1 << 11; (n.material_override as ShaderMaterial).render_priority = 20
+## Lâmina de vento do golpe: meia-lua que varre à frente.
+func sweep(at: Vector3, yaw: float, c: Color, r: float, ang: float, tilt := 0.0, rev := false) -> void:
+	if not ok(): return
+	var n := Node3D.new(); root.add_child(n); n.global_position = at; n.rotation = Vector3(0, yaw + PI, tilt); if rev: n.scale.x = -1
+	for i in (1 if Soulfx.low() else 2): var a := Soulfx.arc(n, c, r * (1 - .16 * i), r * .42, ang); a.position.y = -.16 * i; var m: ShaderMaterial = a.material_override; var t := a.create_tween(); t.tween_interval(.03 * i + .001); t.tween_method(func(v): m.set_shader_parameter("prog", v), .05, 1.0, .24).set_ease(Tween.EASE_OUT); t.tween_method(func(v): m.set_shader_parameter("power", v), 1.6, 0.0, .12)
+	n.create_tween().tween_callback(n.queue_free).set_delay(.6)
+## Aparição: a névoa corre de todos os lados para um ponto e vira corpo.
+func arrive(at: Vector3, c: Color, h: float, floor_up := false) -> void:
+	if not ok(): return
+	var mid := at + Vector3.UP * h * .5; var low := Soulfx.low(); flash(mid, c, 3.5, 7, 1.0); sigil(at, c, 1.35, 1.5, 1.0)
+	if floor_up: Soulfx.crack(root, at, c, 1.9, 2.4); motes_up(at, c, 1.3, .8)
+	for i in (5 if low else 9):
+		var a := TAU * i / 9 + randf(); var o := Vector3(cos(a) * randf_range(1.4, 2.4), randf_range(-.4, .5) * h, sin(a) * randf_range(1.4, 2.4)); var s := Soulfx.face(root, Soulfx.SMOKE, mid + o, c.lerp(Color(.55, .62, .75), .5) * .55, c * .25, randf_range(.45, .8), 1.05, .55, randf() * TAU); var t := s.create_tween().set_parallel(); t.tween_property(s, "global_position", mid + o.rotated(Vector3.UP, 1.3) * .12, .95).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	var w := create_tween(); var rt := root; w.tween_interval(.60); w.tween_callback(func(): if is_instance_valid(rt) and rt == root: Soulfx.shell(root, mid, c, h * .7, .45); burst(mid, Vector3.ZERO, c, h * .55, .22))
 ## Feixes de luz que descem do alto. Devolve [nó, material]: quem chama controla `prog` e `power`.
 func rays(at: Vector3, c: Color, w: float, h: float, par: Node = null) -> Array:
 	var m := Soulfx.mat(12, c, Color.BLACK, 0.0, 0.0); m.set_shader_parameter("upright", true); var n := Soulfx.quad(par if par else root, m); n.scale = Vector3(w, h / 2, 1); n.global_position = at + Vector3.UP * h / 2; n.extra_cull_margin = 4; return [n, m]

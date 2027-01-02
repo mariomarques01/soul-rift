@@ -40,6 +40,16 @@ func _ready() -> void:
 			"burst": p._burst(); await _w(wt)
 			"dodge": p.cmd.move = Vector2(1, 0); p.cmd.dodge = true; await _w(wt)
 		_save(out); return
+	if k.begins_with("m_"): # m_<win|pic>-<n>: a parede com a janela ou o retrato de número n
+		var q := k.trim_prefix("m_").split("-"); var c := []; m.haunt_t = 999; for r in m.mansion.rooms.values(): for o: MeshInstance3D in r.node.find_children("*", "MeshInstance3D", true, false): if o.material_override is ShaderMaterial and o.material_override.shader.resource_path.contains("picture") and int(o.material_override.get_shader_parameter("mode")) == int(q[0] == "win"): c.append(o)
+		var o: Node3D = c[int(q[1]) % c.size()]; var f := o.global_basis.z; f.y = 0; f = f.normalized(); p.snap(o.global_position * Vector3(1, 0, 1) + f * (6.0 if q[0] == "win" else 2.6) + f.cross(Vector3.UP) * .8, atan2(f.x, f.z) - .12); p.pitch = .0 if q[0] == "win" else .28; p.cam_pitch = p.pitch; await _w(1.2); m.hud.toasts.clear(); _save(out); return
+	if k.begins_with("s_"): # s_<fase>-<susto>-<centésimos>[-id]
+		var q := k.trim_prefix("s_").split("-"); p.god = true; m.haunt_t = 999; Game.opt.autofire = false; if q.size() > 3: m.roster = [q[3]]
+		if q[0] == "mansion": p.snap(m.mansion.center(m.mansion.seals[1]) + Vector3(.5, 0, 4), 0); await _w(4.5)
+		else: m.broken = 3; m.call("_enter_" + q[0]); await _w(5.0)
+		m.hud.toasts.clear(); m.hud.ttl[2] = 0; if m.scares.has_method("_h_" + q[1]): m.scares.call("_h_" + q[1], m.roster[0])
+		else: m.scares.call("_" + q[1])
+		await _w(.01 * int(q[2])); _save(out); return
 	if k.begins_with("g_"): # g_<id>[-pose]: retrato de corpo inteiro, sem HUD nem cristal na frente
 		var q := k.trim_prefix("g_").rsplit("-", true, 1); var rk: Vector2i = m.mansion.rooms.keys().filter(func(x): return not x in m.mansion.seals and x != m.mansion.start and x != m.mansion.boss)[0]; var c := m.mansion.center(rk); p.snap(c + Vector3(0, 0, 2.6), 0); await _w(3.0); m.haunt_t = 999; Game.opt.autofire = false
 		var f := m.spawn(q[0], c + Vector3(0, 0, -.5), c, 5); m.hud.visible = false; p.cam.cull_mask &= ~(1 << 11); f.stun = 99; await _w(1.1); f.rotation.y = .35; if q.size() > 1: f.body.set_process(true); if f is Wraith: f._pose(q[1], 0) 
@@ -92,9 +102,8 @@ func _ready() -> void:
 			var c := m.mansion.center(m.mansion.start); p.god = true; p.snap(c + Vector3(0, 0, 3), 0); var f := m.spawn("bruxa", c + Vector3(0, 0, -1.2), c, 5); await _w(1.3); f.hit(f.hp * .9, Vector3.FORWARD); await _w(.3); p.cmd.use = true
 			while is_instance_valid(f) and f.alive and f.cap < (.82 if k == "cap2" else 2.0): await get_tree().physics_frame
 			await _w({ cap2 = .02, cap3 = .36, cap4 = .72 }[k])
-		"gate": p.snap(m.mansion.center(m.mansion.seals[0]), 0); m._open_portal(m.mansion.seals[0]); await _w(1.4); var q := m.gate_spot(m.mansion.seals[0]) - p.global_position; p.snap(p.global_position - q * .5, atan2(-q.x, -q.z)); await _w(1)
+		"gate": p.snap(m.mansion.center(m.mansion.boss), 0); m._open_grave(); await _w(1.4); var q := m.gate_spot(m.mansion.boss) - p.global_position; p.snap(p.global_position - q * .5, atan2(-q.x, -q.z)); await _w(1)
 		"warp1", "warp2", "warp3": p.snap(m.mansion.center(m.mansion.seals[0]) + Vector3(0, 0, 1), 0); m._switch("mansion", m.mansion.center(m.mansion.seals[1]), 0, func(): pass, m.mansion.center(m.mansion.seals[0]) + Vector3(0, 0, -2), Game.COL.rift, Arenas.portal(m, m.mansion.center(m.mansion.seals[0]) + Vector3(0, 0, -2), Game.COL.rift)); await _w({ warp1 = .62, warp2 = 1.5, warp3 = 2.3 }[k])
-		"rift": m.portal_cell = Vector2i(1, 1); m._enter_rift("echo"); await _w(4.2)
 		"grave", "grave2", "tomb0", "tomb1", "tomb2", "tomb3", "plaza", "slam":
 			m.broken = 3; p.god = true; m._enter_grave(); await _w(4.2); var y := m.grave_root
 			if k == "grave2": p.snap(Mission.GRAVE_AT + Vector3(0, 0, 57), .5); y.next = 4; await _w(.6)

@@ -25,10 +25,10 @@ void fragment(){
 	} else if (cloth > 0.5) base *= 0.70 + 0.38 * n1 + 0.16 * noise(lp * vec3(90.0, 14.0, 90.0));
 	if (hair > 0.5) { float h = h31(vec3(floor(UV.x * 9.0), 3.1, 7.7)); base *= 0.60 + 0.75 * h; n = normalize(n + 0.35 * (h - 0.5) * normalize(cross(n, VIEW) + 1e-4)); NORMAL = n; rg = 0.5; }
 	float mist = fade_h < 0.01 ? 1.0 : smoothstep(0.02, fade_h, lp.y + 0.20 * (noise(vec3(lp.x * 5.0, lp.y * 3.0 - TIME * 0.5, lp.z * 5.0)) - 0.5) * fade_h * 1.6);
-	float fr = pow(1.0 - abs(dot(n, VIEW)), 2.6) * (1.0 - 0.7 * hair);
+	float nv = abs(dot(n, VIEW)), fr = pow(1.0 - nv, 2.6) * (1.0 - 0.7 * hair); float fl = noise(vec3(lp.x * 7.0, lp.y * 2.2 + TIME * 0.55, lp.z * 7.0)) * 0.65 + noise(vec3(lp.x * 17.0, lp.y * 4.5 + TIME * 0.9, lp.z * 17.0)) * 0.35; float veil = smoothstep(0.52, 0.80, fl) * (1.0 - 0.6 * skin) * (1.0 - hair);
 	vec3 cold = mix(vec3(0.62, 0.74, 1.0), rim_col, 0.38), rc = mix(cold, vec3(1.0, 0.10, 0.07), heat * 0.8); rc = mix(rc, vec3(0.3, 1.0, 0.5), weak * (0.6 + 0.4 * sin(TIME * 9.0)));
-	ALBEDO = base * gain; ROUGHNESS = rg; SPECULAR = 0.25; BACKLIGHT = base * cloth * 0.5;
-	em += base * mix(vec3(1.0), rc, 0.55) * 0.13 + rc * fr * rim * 0.42 * (0.6 + 0.4 * noise(lp * 5.0 - vec3(0.0, TIME * 1.1, 0.0))) + rc * 0.10 * (1.0 - mist) + rc * 0.08 * weak;
+	base = mix(base, base * base * 1.25, 0.45 * (1.0 - ember)); ALBEDO = base * gain * mix(0.50, 1.0, smoothstep(0.0, 0.75, nv)) * mix(vec3(1.0), rc * 1.25, 0.34 * (1.0 - skin)); ROUGHNESS = rg; SPECULAR = 0.25; BACKLIGHT = base * cloth * 0.5;
+	em += base * mix(vec3(1.0), rc, 0.55) * 0.13 + rc * fr * rim * 0.42 * (0.6 + 0.4 * noise(lp * 5.0 - vec3(0.0, TIME * 1.1, 0.0))) + rc * 0.10 * (1.0 - mist) + rc * 0.08 * weak + rc * veil * (0.10 + 0.22 * heat) * rim * 1.6;
 	if (lamp > 0.5) em = mix(base, vec3(1.0, 0.07, 0.04) * max(base.r, max(base.g, base.b)), heat * 0.85) * 3.2 * lit;
 	em += rc * 3.0 * smoothstep(dissolve + 0.10, dissolve, d) * step(0.001, dissolve);
 	em += mix(rc, vec3(1.0, 0.55, 0.22), 0.55) * wd.y * wd.y * 2.6 + vec3(1.0, 0.9, 0.75) * pow(wd.y, 6.0) * 2.0;

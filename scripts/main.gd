@@ -19,7 +19,7 @@ func _wait(n: int) -> void: for i in n: await get_tree().process_frame
 ## Compila os shaders atrás da tela de carregamento, para não travar no primeiro tiro.
 func _warm() -> void:
 	var w := Node3D.new(); add_child(w); var we := WorldEnvironment.new(); we.environment = Mats.environment("mansion"); w.add_child(we); var c := Camera3D.new(); w.add_child(c); c.current = true; c.position.z = 7; Fx.attach(w); var x := -4.0
-	for m in [Mats.shader("portal"), Mats.shader("dome"), Mats.shader("crystal"), Mats.shader("mist"), Mats.shader("ring"), Mats.room(0, Color.GRAY, Color.DARK_GRAY), Mats.glow(Color.WHITE)]: Mats.mesh(Mats.quad(), m, Vector3(x, -1, 0), w); x += 1.5
+	for m in [Mats.shader("portal"), Mats.shader("picture"), Mats.shader("gloom"), Mats.shader("dome"), Mats.shader("crystal"), Mats.shader("mist"), Mats.shader("ring"), Mats.room(0, Color.GRAY, Color.DARK_GRAY), Mats.glow(Color.WHITE)]: Mats.mesh(Mats.quad(), m, Vector3(x, -1, 0), w); x += 1.5
 	var s := SpotLight3D.new(); s.shadow_enabled = Game.opt.quality > 0; s.position.z = 5; w.add_child(s); Mats.omni(Color.WHITE, 1, 9, Vector3(0, 0, 3), w)
 	for f in [Observer.new(), Bride.new(), Minion.new()]: w.add_child(f); f.set_physics_process(false); f.position = Vector3(x - 8, 0, -1); x += 1.5
 	var h := HunterModel.new(); w.add_child(h); var ar := HunterModel.new(); w.add_child(ar); ar.first_person(); Mats.prop("chest_gold", w); await _wait(2)

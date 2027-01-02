@@ -1,13 +1,14 @@
 shader_type spatial;
 render_mode blend_premul_alpha, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 // Efeitos dos poderes de alma. Cor pré-multiplicada: o mesmo pincel acende (alfa 0) e escurece (alfa 1).
-// 0 corte, 1 chama, 2 vórtice, 3 casca, 4 rachadura, 5 raio, 6 olho, 7 garras, 8 fumaça, 9 rastro de bala, 10 furo na parede, 11 estouro, 12 raios de luz
+// 0 corte, 1 chama, 2 vórtice, 3 casca, 4 rachadura, 5 raio, 6 olho, 7 garras, 8 fumaça, 9 rastro de bala, 10 furo na parede, 11 estouro, 12 raios de luz, 13 aura de ectoplasma, 14 cometa
 uniform int mode = 0;
 uniform vec3 c1 : source_color = vec3(1.0);
 uniform vec3 c2 : source_color = vec3(0.3);
 uniform float prog = 1.0;
 uniform float power = 1.0;
 uniform float seed = 0.0;
+uniform vec2 lean = vec2(0.0); // aura: para onde o vento do movimento leva
 uniform bool upright = false; // vira para a câmera sem deitar
 varying vec3 lp;
 float h(vec2 p){ p = fract(p * vec2(0.1031, 0.1130) + 0.07); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
@@ -66,6 +67,14 @@ void fragment(){
 	} else if (mode == 12) { // feixes que descem: dourado em cima, some embaixo
 		float y = UV.y, x = p.x * mix(0.55, 1.0, y) ; float n = noise(vec2(p.x * 5.5 / mix(0.35, 1.0, y) + seed * 4.0, t * 0.22)) * 0.6 + noise(vec2(p.x * 13.0 / mix(0.35, 1.0, y) - seed, -t * 0.35)) * 0.4; float ed = smoothstep(1.0, 0.25, abs(p.x) / mix(0.30, 1.0, y)); float f = pow(smoothstep(0.28, 0.85, n), 1.5) * ed * smoothstep(0.0, 0.12, y) * smoothstep(1.0, 0.72, y);
 		c = (c1 * f * 1.25 + mix(c1, vec3(1.0), 0.6) * exp(-pow(p.x / mix(0.10, 0.34, y), 2.0)) * 0.42 * smoothstep(0.0, 0.15, y) * smoothstep(1.0, 0.8, y)) * (0.35 + 0.65 * clamp(prog, 0.0, 1.0)) * step(1.0 - y, 2.0) * smoothstep(y - 0.05, y + 0.05, prog * 1.1);
+	} else if (mode == 13) {
+		float y = 1.0 - UV.y, x = p.x + lean.x * y * y + (noise(vec2(y * 2.2 - t * 0.5, seed)) - 0.5) * 0.45 * y; float n = fbm(vec2(x * 2.1 + seed * 3.0, y * 1.5 - t * 0.42)) + 0.25 * noise(vec2(x * 7.0, y * 3.0 - t * 1.1));
+		float env = smoothstep(1.0, 0.15, abs(x) * (0.95 + 0.5 * y)) * smoothstep(0.0, 0.16, y) * smoothstep(1.0, 0.42, y); float f = smoothstep(0.42, 1.0, n + 0.30 * env) * env; float th = exp(-pow((n - 0.62) * 15.0, 2.0)) * env;
+		c = c1 * (f * 0.34 + th * 0.20) + c2 * f * 0.2; a = f * 0.10;
+	} else if (mode == 14) { // cabeça em x = .5 do quadro, cauda para trás
+		vec2 q = vec2((p.x - lean.x) * lean.y, p.y); float r = length(q); float tx = clamp((lean.x - p.x) / (1.0 + lean.x), 0.0, 1.0); float n = fbm(vec2(p.x * 3.0 * lean.y * 0.5 + t * 4.0, p.y * 2.6 + seed * 3.0));
+		float tail = smoothstep(0.62 - 0.5 * tx, 0.0, abs(p.y + (n - 0.5) * 0.9 * tx)) * (1.0 - tx) * step(p.x, lean.x + 0.05) * (0.25 + 1.1 * n); float sw = 0.5 + 0.5 * sin(atan(q.y, q.x) * 3.0 + r * 9.0 - t * 9.0);
+		c = mix(c1, vec3(1.0), 0.75) * exp(-r * r * 26.0) * 2.4 + c1 * exp(-r * r * 5.0) * (0.75 + 0.8 * sw) + c1 * tail * 1.1; a = exp(-r * r * 7.0) * 0.35;
 	} else {
 		float r = length(p); float n = fbm(p * 1.8 + vec2(seed * 3.0, -t * 0.55)); float s = smoothstep(0.15, 0.65, n * 1.5 - r * 0.95 + 0.10) * smoothstep(1.0, 0.7, r); c = c2 * s * 0.5 + c1 * s * (1.0 - s) * 1.5; a = s * 0.85;
 	}

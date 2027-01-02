@@ -52,7 +52,7 @@ var voice_t := randf_range(2, 5)
 
 func setup(m: Node, p: Node3D, pos: Vector3) -> void:
 	mission = m; player = p; position = pos; home = pos; add_to_group("foes")
-	hp_max *= Game.threat_hp(); hp = hp_max; spawn_t = 0.9
+	hp_max *= Game.threat_hp(); hp = hp_max; spawn_t = 0.9; var b = get("body"); if b is SpectreModel and not b.aura_m: b.aura(tint, maxf(radius, .5) * 1.5, height, .85 if real else .4)
 
 func center() -> Vector3: return global_position + Vector3(0, height * 0.55, 0)
 func to_player() -> Vector3:
@@ -171,6 +171,9 @@ func _physics_process(dt: float) -> void:
 	if spawn_t > 0:
 		spawn_t -= dt
 		if mat: mat.set_shader_parameter("dissolve", clampf(spawn_t / 0.9, 0, 1) * (.5 if rise > 1 else 1.0))
+		if bd is SpectreModel and rite == "": # entra em cena curvado e se ergue num tranco
+			if spawn_t > .34: demo("weak")
+			elif spawn_t + dt > .34 and real: bd.jolt = 1.0; demo("scream" if id == "bride" else "raise" if self is Wraith else "wind"); bd.rockv.x = -3
 		if rise > 0: position.y = home.y - 2.4 * smoothstep(0, 1, spawn_t / maxf(.9, rise))
 		if spawn_t <= 0: rise = 0; if mat: mat.set_shader_parameter("dissolve", 0.0)
 		return
@@ -241,6 +244,7 @@ static func create(k: String) -> Foe: return Observer.new() if k == "observer" e
 func hand() -> Vector3: return center() + global_basis.z * .7 + Vector3.UP * .25
 func tk_pose(_s: String) -> void: pass
 
+func demo(_s: String) -> void: pass
 func weak_move(_dt: float) -> void: pass
 func think(_dt: float) -> void: pass
 
@@ -251,5 +255,7 @@ func face(dir: Vector3, dt: float, rate := 8.0) -> void:
 func strike(reach: float, ang: float, amount: float) -> bool:
 	var d := to_player()
 	if d.length() <= reach and (ang >= PI or absf(wrapf(atan2(d.x, d.z) - rotation.y, -PI, PI)) <= ang):
-		return player.hurt(dmg(amount), d.normalized())
+		if player.hurt(dmg(amount), d.normalized()):
+			if d.length() < 4: Fx.claw(tint)
+			return true
 	return false

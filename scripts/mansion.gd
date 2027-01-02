@@ -67,15 +67,45 @@ func _build(k: Vector2i, r: Dictionary) -> void:
 			Mats.box(Vector3(DOOR, H - 3, .2), wall, Vector3(0, 3 + (H - 3) / 2, 0), w, true); Mats.box(Vector3(DOOR + .4, .22, .34), trim, Vector3(0, 3.05, 0), w)
 		else:
 			Mats.box(Vector3(S, H, .2), wall, Vector3(0, H / 2, 0), w, true)
-			if not stone: Mats.prop(["pictureframe_large_A", "pictureframe_large_B"][rng.randi() % 2], w, Vector3(rng.randf_range(-1, 1), 2.35, .14), 0, 1.5, false, Color(.3, .24, .3)).rotation.z = rng.randf_range(-.12, .12)
+			var pick := rng.randi() % 2; var px := rng.randf_range(-1, 1); var tilt := rng.randf_range(-.12, .12)
+			if k != boss and not rooms.has(k + d) and (pick == 0 or stone or not r.has("win")): r.win = true; _window(w)
+			elif not stone: _portrait(w, px, tilt)
 	_furnish(r.theme, n, r)
 	var mist := Mats.mesh(Mats.plane(), Mats.shader("mist", { amount = .34 }), Vector3(0, .22, 0), n); mist.scale = Vector3(h, 1, h); mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	r.lights.append(Mats.omni(t[3], 2.6, 10.5, Vector3(0, 3.1, 0), n))
-	_chandelier(n, t[3]); _dust(n)
+	_chandelier(n, t[3]); _dust(n); _dress(n, stone)
 
 func _chandelier(n: Node3D, c: Color) -> void:
 	var iron := Mats.solid(Color(.08, .07, .07), .5, .5); Mats.cyl(.02, .02, .9, iron, Vector3(0, H - .45, 0), n); var t := TorusMesh.new(); t.inner_radius = .42; t.outer_radius = .47; t.rings = 20; t.ring_segments = 6; Mats.mesh(t, iron, Vector3(0, H - .9, 0), n)
-	for i in 5: var a := TAU * i / 5; var p := Vector3(cos(a) * .45, H - .8, sin(a) * .45); Mats.cyl(.03, .03, .16, Mats.solid(Color(.7, .65, .55)), p, n); Mats.sphere(.035, Mats.glow(c, 3), p + Vector3.UP * .12, n, .11)
+	var wax := []; var fl := []; for i in 5: var a := TAU * i / 5; var p := Vector3(cos(a) * .45, H - .8, sin(a) * .45); wax.append(Transform3D(Basis.from_scale(Vector3(.06, .16, .06)), p)); fl.append(Transform3D(Basis.from_scale(Vector3(.07, .11, .07)), p + Vector3.UP * .12))
+	var w := CylinderMesh.new(); w.top_radius = .5; w.bottom_radius = .5; w.height = 1; w.radial_segments = 8; w.rings = 0; many(w, Mats.solid(Color(.7, .65, .55)), wax, n); var s := SphereMesh.new(); s.radius = .5; s.height = 1; s.radial_segments = 8; s.rings = 4; many(s, Mats.glow(c, 3), fl, n)
+
+## Muitas peças iguais numa só chamada de desenho.
+static func many(me: Mesh, mat: Material, xf: Array, par: Node3D) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = me; mm.instance_count = xf.size()
+	for i in xf.size(): mm.set_instance_transform(i, xf[i])
+	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = mat; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; par.add_child(o); return o
+func _panel(w: Node3D, mode: int, size: Vector2, p: Vector3) -> MeshInstance3D:
+	var q := QuadMesh.new(); q.size = size; return Mats.mesh(q, Mats.shader("picture", { mode = mode, seed = rng.randf() * 9, size = size }), p, w)
+func _portrait(w: Node3D, x: float, tilt: float) -> void: var o := _panel(w, 0, Vector2(1.35, 1.75), Vector3(x, 2.48, .135)); o.name = "pictureframe"; o.rotation = Vector3(.03, 0, tilt)
+func _window(w: Node3D) -> void:
+	_panel(w, 1, Vector2(2.3, 2.85), Vector3(0, 2.5, .125))
+	var f := Mats.mesh(Mats.plane(), Mats.shader("gloom", { mode = 0 }), Vector3(0, .018, 2.5), w); f.scale = Vector3(1.15, 1, 1.9); f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var b := Mats.mesh(Mats.quad(), Mats.shader("gloom", { mode = 1 }), Vector3(0, 1.85, 1.75), w); b.rotation.x = -.80; b.scale = Vector3(1.0, 2.45, 1); b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+## Vigas no teto, teias nos cantos e papéis pelo chão.
+func _dress(n: Node3D, stone: bool) -> void:
+	var xf := []; for z in [-4.2, -1.4, 1.4, 4.2]: xf.append(Transform3D(Basis.from_scale(Vector3(.26, .30, S)), Vector3(z, H - .15, 0)))
+	for x in [-5.75, 5.75]: xf.append(Transform3D(Basis.from_scale(Vector3(S, .34, .30)), Vector3(0, H - .17, x)))
+	many(BoxMesh.new(), Mats.room(4, Color(.10, .10, .115), Color(.17, .165, .17)) if stone else Mats.room(1, Color.BLACK, Color.BLACK, Color(.075, .045, .032)), xf, n)
+	var web := []; for a in 4: if rng.randf() < .75: var s := rng.randf_range(.9, 1.6); web.append(Transform3D(Basis(Vector3.UP, PI / 4 + a * PI / 2).scaled_local(Vector3(s, s, 1)), Vector3.ZERO)); var b: Basis = web[-1].basis; web[-1].origin = Vector3(signf(b.x.x) * -5.72, H - .36, signf(b.x.z) * -5.45) + b.x * .5 - Vector3.UP * s * .5
+	if web: var q := QuadMesh.new(); q.size = Vector2.ONE; many(q, Mats.shader("gloom", { mode = 2, color = Color(.62, .66, .72) }), web, n)
+	if stone: return
+	var pap := []; for i in 16: pap.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, rng.randf_range(-.04, .04)).scaled_local(Vector3(.11, 1, .15)), Vector3(rng.randf_range(-5, 5), .022 + .0015 * i, rng.randf_range(-5, 5))))
+	many(Mats.plane(), Mats.solid(Color(.30, .27, .21), .95), pap, n)
+## As velas nunca ficam quietas.
+func _process(_d: float) -> void:
+	var t := Time.get_ticks_msec() * .001
+	for k in rooms: if rooms[k].node.visible: for l in rooms[k].lights: var s: float = t + k.x * 7.0 + k.y * 3.0; l.light_energy = 3.9 * (.86 + .07 * sin(s * 7.3) + .05 * sin(s * 12.7 + 1.0) + .06 * sin(s * 2.1))
 
 func _dust(n: Node3D) -> void:
 	var p := CPUParticles3D.new(); var q := QuadMesh.new(); q.size = Vector2(.035, .035); p.mesh = q; p.amount = 22; p.lifetime = 7; p.preprocess = 7; p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; p.emission_box_extents = Vector3(5, 1.7, 5); p.position.y = 1.9; p.gravity = Vector3.ZERO; p.initial_velocity_min = .05; p.initial_velocity_max = .22; p.direction = Vector3.UP; p.spread = 90
