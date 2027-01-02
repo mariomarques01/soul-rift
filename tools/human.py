@@ -30,7 +30,7 @@ class Human:
         # auxiliares (olhos, dentes) sem peso seguem a cabeça
         e=s.w.sum(1)<1e-4; s.w[e,s.names.index('head')]=1; s.w/=s.w.sum(1,keepdims=True)
     def target(s,t):
-        a=np.array([[float(x) for x in l.split()] for l in open(MH+'targets/'+t+'.target') if l.strip() and l[0]!='#']); return a[:,0].astype(int),a[:,1:4]
+        a=np.array([[float(x) for x in l.split()] for l in open(MH+'targets/'+t+'.target') if l.strip() and l[0]!='#']).reshape(-1,4); return a[:,0].astype(int),a[:,1:4]
     def mask(s,*ts): # onde um morfo atua: serve para achar lábios, nariz etc.
         m=np.zeros(len(s.v))
         for t in ts: i,d=s.target(t); m[i]=np.maximum(m[i],np.linalg.norm(d,axis=1))

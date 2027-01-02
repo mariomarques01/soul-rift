@@ -3,9 +3,10 @@ class_name Hud extends Control
 
 const B := { # deslocamento a partir do canto inferior direito, raio
 	fire = [Vector2(-204, -176), 76.0], dodge = [Vector2(-70, -84), 48.0], use = [Vector2(-388, -100), 54.0],
-	purify = [Vector2(-236, -364), 50.0], power = [Vector2(-82, -312), 42.0], photo = [Vector2(-376, -256), 54.0] }
+	purify = [Vector2(-236, -364), 50.0], power = [Vector2(-82, -312), 42.0], photo = [Vector2(-376, -256), 54.0],
+	soul0 = [Vector2(-98, -424), 44.0], soul1 = [Vector2(-356, -392), 44.0] }
 const GHOST := ["purify", "photo"] # só aparecem com um fantasma por perto
-const KEYS := { dodge = "ESPAÇO", use = "C", purify = "1", power = "E", photo = "3" }
+const KEYS := { dodge = "ESPAÇO", use = "C", purify = "1", power = "E", photo = "3", soul0 = "F", soul1 = "V" }
 const HOLD := .36         # segurar PURIFICAR abre o círculo; tocar lança as correntes
 const DOUBLE := .32       # dois toques na esquiva: salto fantasma
 var player: Player
@@ -40,6 +41,8 @@ var captured_mouse := false
 var bot := false
 var t := 0.0
 var lie := 0.0            # susto: a barra de vida mente
+var soul_flash := 0.0     # clarão da alma entrando
+var tint_c := Color(.3, 1, .7)
 var fourth := ""          # susto: a entidade mexe na interface
 var fourth_t := 0.0
 var white := 0.0           # clarão da câmera espiritual
@@ -52,6 +55,7 @@ var haunted := 0.0         # fantasma perto: mostra os poderes de purificação
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; touch = DisplayServer.is_touchscreen_available()
 	overlay = ColorRect.new(); overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT); overlay.mouse_filter = MOUSE_FILTER_IGNORE; overlay.show_behind_parent = true; om = ShaderMaterial.new(); om.shader = load("res://shaders/screen.gdshader"); overlay.material = om; add_child(overlay)
+	srect = ColorRect.new(); srect.set_anchors_and_offsets_preset(PRESET_FULL_RECT); srect.mouse_filter = MOUSE_FILTER_IGNORE; srect.show_behind_parent = true; sm = ShaderMaterial.new(); sm.shader = load("res://shaders/soulveil.gdshader"); srect.material = sm; add_child(srect)
 	wrect = ColorRect.new(); wrect.set_anchors_and_offsets_preset(PRESET_FULL_RECT); wrect.mouse_filter = MOUSE_FILTER_IGNORE; wrect.show_behind_parent = true; wm = ShaderMaterial.new(); wm.shader = load("res://shaders/warp.gdshader"); wrect.material = wm; wrect.visible = false; add_child(wrect)
 	pause = PauseMenu.new(); pause.hud = self; pause.visible = false; get_parent().add_child.call_deferred(pause)
 	if not touch: _mouse(true)
@@ -75,6 +79,7 @@ func shown(b: String) -> bool:
 		"use": return player.weak_target != null or not mission.cur.is_empty()
 		"purify": return haunted > 0
 		"power": return _power() != ""
+		"soul0", "soul1": return Game.souls[int(b.right(1))] != "" and not player.grip and (haunted > 0 or mission.fighting)
 		"photo": return haunted > 0 and player.rites.needs_photo()
 	return true
 func release_use() -> void:
@@ -89,6 +94,8 @@ var aim_p := Vector2.ZERO
 var dodge_at := -9.0
 var blinks := false
 var hold_t := -1.0        # há quanto tempo PURIFICAR está apertado
+var srect: ColorRect
+var sm: ShaderMaterial
 var warp := 0.0           # travessia: distorção e túnel
 var tunnel := 0.0
 var wrect: ColorRect
@@ -162,7 +169,7 @@ func _read(dt: float) -> void:
 	c.fire = down.has("fire") or (captured_mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)); c.dodge = down.has("dodge") or k.call(KEY_SPACE); c.free = down.has("free"); c.reload = k.call(KEY_R); c.use = down.has("use") or k.call(KEY_C)
 	c.blink = blinks or k.call(KEY_Q); blinks = false; var pw := _power() if down.has("power") else ""; c.burst = pw == "burst" or k.call(KEY_E); c.demon = pw == "demon" or k.call(KEY_G)
 	# PURIFICAR: toque lança as correntes, segurar abre o círculo; preso no ar, solta na hora
-	c.purify = k.call(KEY_1); c.dome = k.call(KEY_2); c.photo = k.call(KEY_3) or down.has("photo")
+	c.purify = k.call(KEY_1); c.dome = k.call(KEY_2); c.photo = k.call(KEY_3) or down.has("photo"); c.soul0 = k.call(KEY_F) or down.has("soul0"); c.soul1 = k.call(KEY_V) or down.has("soul1")
 	if down.has("purify"):
 		if hold_t < 0 and player.grip: hold_t = 99; c[("purify" if player.rites.ready_for("purify") else "dome")] = true
 		elif hold_t < 99:
@@ -199,8 +206,9 @@ func fade(v: float, dur: float) -> void: fade_to = v; fade_sp = 1.0 / dur
 
 func _physics_process(dt: float) -> void: if not bot: _read(dt)
 func _process(dt: float) -> void:
-	_touch_look(dt); haunted = move_toward(haunted, 1.0 if player.rites.near_ghost() or player.grip else 0.0, dt * (5.0 if player.rites.near_ghost() else .8)); wrect.visible = warp > .001; if wrect.visible: wm.set_shader_parameter("pull", warp); wm.set_shader_parameter("tunnel", tunnel); wm.set_shader_parameter("aspect", size.x / maxf(1, size.y))
-	white = maxf(0, white - dt * 1.9); sub[2] = maxf(0, sub[2] - dt); cine = move_toward(cine, 1.0 if player.rites.kind in ["purify", "photo", "snap", "trap"] else 0.0, dt * 4); lock = player.rites.focus() if haunted > 0 and not player.rites.busy() else null; if pola: pola.t += dt; if pola.t > 4.2: pola = {}
+	_touch_look(dt); haunted = move_toward(haunted, 1.0 if player.rites.near_ghost() or player.grip else 0.0, dt * (5.0 if player.rites.near_ghost() else .8)); srect.visible = soul_flash > .005; if srect.visible: sm.set_shader_parameter("k", minf(1, soul_flash)); sm.set_shader_parameter("color", tint_c)
+	wrect.visible = warp > .001; if wrect.visible: wm.set_shader_parameter("pull", warp); wm.set_shader_parameter("tunnel", tunnel); wm.set_shader_parameter("aspect", size.x / maxf(1, size.y))
+	white = maxf(0, white - dt * 1.9); soul_flash = move_toward(soul_flash, 0, dt * 1.6); sub[2] = maxf(0, sub[2] - dt); cine = move_toward(cine, 1.0 if player.rites.kind in ["purify", "photo", "snap", "trap"] else 0.0, dt * 4); lock = player.rites.focus() if haunted > 0 and not player.rites.busy() else null; if pola: pola.t += dt; if pola.t > 4.2: pola = {}
 	t += dt; lie = maxf(0, lie - dt); fourth_t = maxf(0, fourth_t - dt); glitch = maxf(0, glitch - dt); warn_t = maxf(0, warn_t - dt); unlock_t = maxf(0, unlock_t - dt); place_t = maxf(0, place_t - dt); ttl[2] = maxf(0, ttl[2] - dt); fade_v = move_toward(fade_v, fade_to, dt * fade_sp)
 	for x in toasts.duplicate(): x.t += dt; if x.t > x.d: toasts.erase(x)
 	hp_s = lerpf(hp_s, _hp() / player.hp_max, minf(1, dt * 4))
@@ -304,6 +312,7 @@ func _buttons() -> void:
 		if cine > .5 or not shown(b): continue
 		if not touch and b in ["fire", "dodge"]: continue
 		var c := pos_of(b); var r := rad(b); var col := Color("dfe7ff"); var cd := 0.0; var dim := false
+		var sid: String = Game.souls[int(b.right(1))] if b.begins_with("soul") else ""; if sid: col = Game.ENTITIES[sid].color.lightened(.15); cd = p.cds[sid] / Game.SOULS[sid].cd; dim = not p.souls.ready_for(int(b.right(1)))
 		match b:
 			"fire": col = p.wdata().color; if down.has(b): r *= .94
 			"dodge": cd = p.dodge_cd / .75
@@ -312,13 +321,14 @@ func _buttons() -> void:
 			"power": col = Game.COL.evil if p.corruption >= 76 else Color("ff8ad8"); r *= 1 + .06 * sin(t * 7)
 			"use": col = Game.COL.soul if p.weak_target else Game.COL.gold
 		var pr := down.has(b); draw_circle(c, r, Color(col.darkened(.72), .78 if pr else .5)); draw_arc(c, r, 0, TAU, 44, Color(col, .3 if dim or cd > 0 else .9), 3 if not pr else 5, true)
-		_icon(b if b != "power" else _power(), c, r * .5, Color(col.lightened(.45), .35 if dim or cd > 0 else 1.0)); if cd > 0: draw_arc(c, r - 5, -PI / 2, -PI / 2 + TAU * (1 - cd), 36, col, 4, true)
+		_icon(("s_" + sid) if sid else b if b != "power" else _power(), c, r * .5, Color(col.lightened(.45), .35 if dim or cd > 0 else 1.0)); if cd > 0: draw_arc(c, r - 5, -PI / 2, -PI / 2 + TAU * (1 - cd), 36, col, 4, true)
 		if b == "use":
 			var v: float = p.weak_target.cap if p.weak_target else (mission.hold / maxf(.01, mission.cur.hold) if mission.cur else 0.0); if v > 0: draw_arc(c, r + 8, -PI / 2, -PI / 2 + TAU * minf(1, v), 44, Color.WHITE, 6, true)
 			_txt(c + Vector2(0, -r - 16), "CAPTURAR" if p.weak_target else mission.cur.text, 23, col.lightened(.3), HORIZONTAL_ALIGNMENT_CENTER)
 		if b == "purify" and hold_t > .1 and hold_t < 99: draw_arc(c, r + 9, -PI / 2, -PI / 2 + TAU * minf(1, hold_t / HOLD), 44, Color.WHITE, 6, true)
 		if b == "purify" and Game.runs < 4: _txt(c + Vector2(0, r + 20), "segure: círculo", 15, Color(col.lightened(.4), .8), HORIZONTAL_ALIGNMENT_CENTER)
 		if b == "dodge" and Game.runs < 4 and p.cds.blink <= 0 and haunted > 0: _txt(c + Vector2(0, r + 20), "2x: salto", 15, Color(Game.COL.tech.lightened(.4), .9), HORIZONTAL_ALIGNMENT_CENTER)
+		if sid: _txt(c + Vector2(0, -r - 8), Game.SOULS[sid].btn, 15, Color(col.lightened(.4), .4 if dim or cd > 0 else 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 		if b in GHOST or b == "power": _txt(c + Vector2(0, -r - 8), { purify = "PURIFICAR", photo = "FLASH", power = "DEMÔNIO" if p.corruption >= 76 else "GRITO" }[b], 16, Color(col.lightened(.4), .4 if dim or cd > 0 else 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 		if not touch: _txt(c + Vector2(0, r + 38), KEYS.get(b, ""), 16, Color(.8, .85, 1), HORIZONTAL_ALIGNMENT_CENTER)
 	var am := pos_of("fire") + Vector2(0, rad("fire") + 27) if touch else size - Vector2(170, 46); _txt(am, "%d / %d" % [p.ammo, p.wdata().clip], 24 if touch else 34, Game.COL.evil if p.ammo <= p.wdata().clip * .25 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
@@ -345,7 +355,32 @@ func _icon(b: String, c: Vector2, s: float, col: Color) -> void:
 			draw_line(c + Vector2(0, -1) * s, c + Vector2(0, 1) * s, col, 5); draw_line(c + Vector2(-.66, -.3) * s, c + Vector2(.66, -.3) * s, col, 5); draw_arc(c + Vector2(0, -.3) * s, s * .42, 0, TAU, 24, col, 3, true)
 		"photo": draw_rect(Rect2(c + Vector2(-.95, -.5) * s, Vector2(1.9, 1.25) * s), col, false, 4); draw_arc(c + Vector2(0, .12) * s, s * .4, 0, TAU, 24, col, 4, true); draw_line(c + Vector2(-.4, -.72) * s, c + Vector2(.2, -.72) * s, col, 5); draw_circle(c + Vector2(.66, -.24) * s, s * .1, col)
 		"dome": draw_arc(c + Vector2(0, .35) * s, s * .95, PI, TAU, 26, col, 4, true); draw_line(c + Vector2(-1.1, .35) * s, c + Vector2(1.1, .35) * s, col, 4); draw_circle(c + Vector2(0, .08) * s, s * .2, col)
+		"s_observer": draw_polyline(_bow(c, s, -.62), col, 4, true); draw_polyline(_bow(c, s, .62), col, 4, true); draw_circle(c, s * .34, col)
+		"s_bride": for i in 3: var o := c + Vector2((i - 1) * .62, .18 * absf(i - 1)) * s; draw_circle(o + Vector2(0, -.45) * s, s * .2, col); draw_colored_polygon(PackedVector2Array([o + Vector2(0, -.3) * s, o + Vector2(.3, .75) * s, o + Vector2(-.3, .75) * s]), Color(col, col.a * .8))
+		"s_crianca":
+			for i in 8: draw_arc(c, s * .8, i * TAU / 8 + t, i * TAU / 8 + t + .42, 6, col, 4, true)
+			draw_circle(c + Vector2(-.25, -.1) * s, s * .1, col); draw_circle(c + Vector2(.25, -.1) * s, s * .1, col)
+		"s_sem_rosto": draw_arc(c + Vector2(0, -.25) * s, s * .5, 0, TAU, 26, col, 4, true); for e in [-1, 1]: draw_arc(c + Vector2(.62 * e, .55) * s, s * .55, PI * (.5 if e < 0 else 1.0) - (1.2 if e < 0 else .0), PI * (.5 if e < 0 else 1.0) + (.0 if e < 0 else 1.2), 12, col, 5, true)
+		"s_bruxa": _flame(c, s, col)
+		"s_ceifador": draw_line(c + Vector2(.55, -.85) * s, c + Vector2(-.15, 1) * s, col, 5); draw_arc(c + Vector2(.1, -.1) * s, s * .85, -PI * .95, -PI * .36, 16, col, 7, true)
+		"s_carcereiro": for i in 3: draw_arc(c + Vector2(-.6 + i * .6, .6 - i * .6) * s, s * .36, 0, TAU, 20, col, 4.5, true)
+		"s_necromante": draw_circle(c + Vector2(0, -.15) * s, s * .66, col); draw_rect(Rect2(c + Vector2(-.34, .35) * s, Vector2(.68, .42) * s), col); for e in [-1, 1]: draw_circle(c + Vector2(.26 * e, -.1) * s, s * .18, Color(0, .08, .05)); draw_line(c + Vector2(.17 * e, .5) * s, c + Vector2(.17 * e, .8) * s, Color(0, .08, .05), 2)
+		"s_imitador": for i in 2: var o := c + Vector2(-.3 + .6 * i, 0) * s; var q := Color(col, col.a * (1.0 if i else .5)); draw_circle(o + Vector2(0, -.5) * s, s * .28, q); draw_arc(o + Vector2(0, .75) * s, s * .5, PI, TAU, 16, q, 6, true)
+		"s_rastejante": draw_arc(c + Vector2(0, .45) * s, s * .85, PI, TAU - .25, 22, col, 5, true); draw_colored_polygon(PackedVector2Array([c + Vector2(.5, .2) * s, c + Vector2(1.1, .2) * s, c + Vector2(.82, .7) * s]), col)
+		"s_devorador":
+			var a := PackedVector2Array()
+			for i in 40: var u := i / 39.0; a.append(c + Vector2.from_angle(u * 11 - t * 2) * s * (.08 + .92 * u))
+			draw_polyline(a, col, 4, true)
+		"s_infernal": _flame(c + Vector2(.25, 0) * s, s * .85, col); for i in 3: draw_line(c + Vector2(-1.05, -.3 + i * .4) * s, c + Vector2(-.45, -.3 + i * .4) * s, col, 3.5)
 		"use": draw_arc(c, s * .8, .3, TAU - .3, 30, col, 4, true); draw_circle(c, s * .32, col)
+
+func _bow(c: Vector2, s: float, h: float) -> PackedVector2Array: 
+	var a := PackedVector2Array()
+	for i in 15: var u := i / 14.0; a.append(c + Vector2(lerpf(-1, 1, u), sin(PI * u) * h) * s)
+	return a
+func _flame(c: Vector2, s: float, col: Color) -> void:
+	var w := .08 * sin(t * 7); draw_colored_polygon(PackedVector2Array([c + Vector2(.05 + w, -1) * s, c + Vector2(.42, -.25) * s, c + Vector2(.62, .3) * s, c + Vector2(.38, .8) * s, c + Vector2(-.38, .8) * s, c + Vector2(-.62, .25) * s, c + Vector2(-.34, -.15) * s, c + Vector2(-.2, .05) * s]), col)
+func soul_tint(c: Color) -> void: tint_c = c; soul_flash = 1.0
 
 func _messages(W: float, H: float) -> void:
 	var y := 118.0
@@ -355,8 +390,8 @@ func _messages(W: float, H: float) -> void:
 		y += ls.size() * 28 + 8
 	if place_t > 0 and ttl[2] <= 0: _txt(Vector2(W / 2, H * .33), place_s.to_upper(), 32, Color(.93, .95, 1, clampf(place_t, 0, 1)), HORIZONTAL_ALIGNMENT_CENTER, ft, 8)
 	if unlock_t > 0:
-		var a := clampf(unlock_t, 0, 1) * clampf((5 - unlock_t) * 3, 0, 1); var P: Dictionary = Game.POWERS[unlock_p]; var c := Vector2(W / 2, H * .42); draw_circle(c, 46, Color(.05, .2, .14, .8 * a)); draw_arc(c, 46 + 6 * sin(t * 5), 0, TAU, 40, Color(Game.COL.soul, a), 3, true); _icon(unlock_p, c, 26, Color(.85, 1, .92, a))
-		_txt(c + Vector2(0, 88), "PODER FORTALECIDO: " + P.name.to_upper(), 30, Color(Game.COL.soul, a), HORIZONTAL_ALIGNMENT_CENTER); _txt(c + Vector2(0, 116), P.desc, 21, Color(.9, .94, 1, a), HORIZONTAL_ALIGNMENT_CENTER)
+		var a := clampf(unlock_t, 0, 1) * clampf((5 - unlock_t) * 3, 0, 1); var sl: bool = Game.SOULS.has(unlock_p); var P: Dictionary = Game.SOULS[unlock_p] if sl else Game.POWERS[unlock_p]; var c := Vector2(W / 2, H * .42); draw_circle(c, 46, Color(.05, .2, .14, .8 * a)); draw_arc(c, 46 + 6 * sin(t * 5), 0, TAU, 40, Color(Game.COL.soul, a), 3, true); _icon(("s_" if sl else "") + unlock_p, c, 26, Color(.85, 1, .92, a))
+		_txt(c + Vector2(0, 88), ("ALMA ABSORVIDA: " if sl else "PODER FORTALECIDO: ") + P.name.to_upper(), 30, Color(Game.COL.soul, a), HORIZONTAL_ALIGNMENT_CENTER); _txt(c + Vector2(0, 116), P.desc, 21, Color(.9, .94, 1, a), HORIZONTAL_ALIGNMENT_CENTER)
 
 func _wrap(s: String, fs: int, w: float) -> PackedStringArray:
 	var o := PackedStringArray(); var l := ""

@@ -12,9 +12,11 @@ var bp := Vector2.ZERO
 var ph := 0.0
 var acts := {}             # ação -> [tempo, duração]
 var breath := 0.0
-const LEN := { shoot = .22, reload = 1.0, cast = .9, hit = .4, dodge = .55, death = 1.1, purify = 1.7, photo = 1.9, dome = 1.1, thrown = .9 }
+const LEN := { shoot = .22, reload = 1.0, cast = .9, hit = .4, dodge = .55, death = 1.1, purify = 1.7, photo = 1.9, dome = 1.1, thrown = .9, absorb = .9 }
 var grip := ""            # preso no ar: "lift" ou "choke"
 var grip_k := 0.0
+var reap := 0.0           # mão aberta puxando uma alma
+var reap_k := 0.0
 
 func _ready() -> void:
 	body = SpectreModel.make("hunter", { rim_col = Color(.45, .62, 1.0), rim = .42, gain = 1.25, fade_h = .001, rough = .82, wind = .55, near_fade = 0.0, weave = .55 }); body.human = true; add_child(body)
@@ -104,6 +106,11 @@ func drive(v: Vector2, aiming: bool, dt: float) -> void:
 	u = _u("cast"); if u >= 0: _mix(p, { chest = Vector3(-6, 22, 0), "arm.l" = Vector3(-96, 8, 8), "fore.l" = Vector3(-10, 0, 0), "hand.l" = Vector3(-46, 0, 0), "arm.r" = Vector3(18, 0, -22), head = Vector3(-6, -14, 0) }, minf(1, _bell(u) * 1.7))
 	u = _u("purify"); if u >= 0: _mix(p, { chest = Vector3(-10, 16, 0), head = Vector3(-10, -12, 0), "arm.l" = Vector3(-104 + 4 * sin(breath * 40), 4, 6), "fore.l" = Vector3(-4, 0, 0), "hand.l" = Vector3(-62, 0, 0), "arm.r" = Vector3(-30, 0, -46), "fore.r" = Vector3(-66, 0, 0), "leg.l" = Vector3(-20, 0, 4), "shin.l" = Vector3(18, 0, 0), "leg.r" = Vector3(18, 0, -6), coat = Vector3(26, 0, 0) }, minf(1, _bell(u) * 2.6))
 	if fp and u >= 0: _mix(p, PURIFY_FP, minf(1, _bell(u) * 2.8)); p["arm.l"] += Vector3(3 * sin(breath * 40), 0, 0)
+	reap_k = move_toward(reap_k, reap, dt * 6)
+	if reap_k > 0: # braço estendido, palma aberta, resistindo ao puxão
+		var k := smoothstep(0, 1, reap_k); _mix(p, PURIFY_FP if fp else { chest = Vector3(-6, 16, 0), head = Vector3(-4, -12, 0), "arm.l" = Vector3(-96, 4, 6), "fore.l" = Vector3(-4, 0, 0), "hand.l" = Vector3(-62, 0, 0), "arm.r" = Vector3(-30, 0, -40), "fore.r" = Vector3(-60, 0, 0) }, k); p["arm.l"] += Vector3(2.2 * sin(breath * 43), 1.5 * sin(breath * 31), 0) * k; p["hand.l"] += Vector3(5 * sin(breath * 37), 0, 6 * sin(breath * 23)) * k
+	u = _u("absorb"); if u >= 0: # fecha o punho e traz a alma ao peito
+		var c := smoothstep(.55, .78, u); _mix(p, { chest = Vector3(lerpf(0, 8, c), 10, 0), "arm.l" = Vector3(lerpf(-86, -58, c), -14, 0), "fore.l" = Vector3(lerpf(-8, -58, c), -14 * c, 0), "hand.l" = Vector3(lerpf(-58, 22, c), 0, 0), "arm.r" = Vector3(-52, 0, -30), "fore.r" = Vector3(-60, 0, 0) }, minf(1, _bell(u) * 2.6))
 	u = _u("photo"); if u >= 0: _mix(p, PHOTO_FP if fp else { chest = Vector3(-4, 10, 0), head = Vector3(4, -6, 0), "arm.l" = Vector3(-76, -22, 0), "fore.l" = Vector3(-52, -20, 0), "hand.l" = Vector3(-10, 0, 0), "arm.r" = Vector3(-30, 0, -40), "fore.r" = Vector3(-60, 0, 0) }, minf(1, _bell(u) * 2.6))
 	u = _u("dome"); if u >= 0: # ergue o punho e crava no chão
 		var c := smoothstep(.22, .42, u); _mix(p, { chest = Vector3(lerpf(-22, 44, c), 0, 0), head = Vector3(lerpf(-26, -18, c), 0, 0), "arm.l" = Vector3(lerpf(-172, -58, c), 0, 8), "fore.l" = Vector3(lerpf(-16, -4, c), 0, 0), "arm.r" = Vector3(lerpf(-20, 24, c), 0, -34), "leg.l" = Vector3(-76 * c, 0, 0), "shin.l" = Vector3(82 * c, 0, 0), "leg.r" = Vector3(6 * c, 0, 0), "shin.r" = Vector3(88 * c, 0, 0) }, minf(1, _bell(u) * 2.4)); y -= .40 * c * minf(1, _bell(u) * 2.4)
@@ -119,7 +126,7 @@ func drive(v: Vector2, aiming: bool, dt: float) -> void:
 	if u >= 0: fall = smoothstep(.1, .85, u); _mix(p, { chest = Vector3(-10, 0, 8), head = Vector3(-20, 24, 0), "leg.l" = Vector3(-28, 0, 6), "shin.l" = Vector3(46, 0, 0), "leg.r" = Vector3(-6, 0, -8), "shin.r" = Vector3(10, 0, 0), "arm.l" = Vector3(-30, 0, 58), "arm.r" = Vector3(-20, 0, -66), coat = Vector3.ZERO }, fall)
 	body.position = Vector3(0, y + .14 * fall, 0); body.rotation.x = -PI / 2 * fall; body.set_raw(p, 420.0)
 	# a arma aponta para onde se olha, com o coice por cima
-	if fp: straight = move_toward(straight, 0.0 if grip or acts.has("reload") or acts.has("purify") or acts.has("photo") or acts.has("cast") or acts.has("dome") or not aiming else 1.0, dt * 6)
+	if fp: straight = move_toward(straight, 0.0 if grip or reap > 0 or acts.has("absorb") or acts.has("reload") or acts.has("purify") or acts.has("photo") or acts.has("cast") or acts.has("dome") or not aiming else 1.0, dt * 6)
 	for n in acts.keys(): acts[n][0] += dt; if acts[n][0] >= acts[n][1] and n != "death": acts.erase(n)
 
 func tint(c: Color) -> void: body.mat.set_shader_parameter("add_col", Vector3(c.r, c.g, c.b))

@@ -173,13 +173,13 @@ func beam(a: Vector3, b: Vector3, c: Color, w := 0.06, dur := 0.09) -> void:
 
 ## Cópia congelada da silhueta, que some. Usada no rastro do Observador.
 var _after := 0
-func afterimage(src: SpectreModel, c: Color, dur: float) -> void:
-	if not ok() or _after > 5: return
+func afterimage(src: SpectreModel, c: Color, dur: float) -> MeshInstance3D:
+	if not ok() or _after > 5: return null
 	var mi: MeshInstance3D = src.skel.find_children("*", "MeshInstance3D", true, false)[0] if src.skel.find_children("*", "MeshInstance3D", true, false) else src.find_children("*", "MeshInstance3D", true, false)[0]
-	var m := mi.bake_mesh_from_current_skeleton_pose(); if m == null: return
+	var m := mi.bake_mesh_from_current_skeleton_pose(); if m == null: return null
 	var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mt.albedo_color = Color(c, .22); mt.no_depth_test = false
 	var g := Mats.mesh(m, mt, Vector3.ZERO, root); g.global_transform = mi.global_transform; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _after += 1; g.tree_exited.connect(func(): _after -= 1)
-	var t := g.create_tween(); t.tween_property(mt, "albedo_color:a", 0.0, dur); t.tween_callback(g.queue_free)
+	var t := g.create_tween(); t.tween_property(mt, "albedo_color:a", 0.0, dur); t.tween_callback(g.queue_free); return g
 
 ## Anéis de som do grito, viajando para a frente.
 func sound_ring(p: Vector3, dir: Vector3, delay: float) -> void:

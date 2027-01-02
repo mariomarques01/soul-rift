@@ -1,18 +1,18 @@
 class_name Wraith extends Foe
-## Os dez fantasmas esculpidos em peças: mesma base de corpo e poses, um jeito de caçar para cada um.
+## Os dez fantasmas comuns: mesma base de corpo e poses, um jeito de caçar para cada um.
 
-## h altura, hp, v velocidade, far distância preferida, fl flutua, eye altura do rosto, lit brilho próprio, tk telecinese, vo vozes
+## h altura, hp, v velocidade, far distância preferida, fl flutua, eye altura do rosto (fz: quanto ele fica à frente), lit brilho próprio, tk telecinese, vo vozes
 const T := {
 	crianca = { h = 1.30, hp = 70, v = 4.6, far = 4.5, fl = false, eye = 1.10, lit = .25, rim = .35, tk = ["push"], vo = ["laugh", "laugh", "whisper"], r = .42 },
 	sem_rosto = { h = 2.30, hp = 120, v = 7.0, far = 0.0, fl = true, eye = 2.08, lit = .25, rim = .5, tk = ["choke"], vo = ["breath", "whisper"], r = .55 },
-	bruxa = { h = 2.20, hp = 115, v = 2.8, far = 7.5, fl = true, eye = 1.98, lit = .35, rim = .45, tk = ["lift", "push"], vo = ["laugh", "whisper", "cry"], r = .55 },
-	ceifador = { h = 2.60, hp = 150, v = 3.2, far = 0.0, fl = true, eye = 2.32, lit = .8, rim = .5, tk = ["lift"], vo = ["breath", "growl"], r = .62 },
-	carcereiro = { h = 2.65, hp = 190, v = 2.3, far = 0.0, fl = false, eye = 2.34, lit = .8, rim = .4, tk = [], vo = ["growl", "chain"], r = .70 },
-	necromante = { h = 2.60, hp = 140, v = 2.4, far = 8.0, fl = true, eye = 2.24, lit = .2, rim = .5, tk = ["lift", "choke"], vo = ["whisper", "growl"], r = .55 },
-	imitador = { h = 1.90, hp = 125, v = 4.2, far = 6.0, fl = false, eye = 1.72, lit = .8, rim = .35, tk = [], vo = ["breath", "whisper"], r = .5 },
-	rastejante = { h = 1.75, hp = 110, v = 5.0, far = 3.6, fl = false, eye = 1.15, lit = .5, rim = .3, tk = [], vo = ["growl", "breath"], r = .8 },
-	devorador = { h = 2.60, hp = 210, v = 1.9, far = 0.0, fl = false, eye = 2.30, lit = 1.5, rim = .5, tk = [], vo = ["growl", "roar"], r = .85 },
-	infernal = { h = 2.60, hp = 175, v = 3.3, far = 0.0, fl = false, eye = 2.28, lit = 2.2, rim = .45, tk = ["push"], vo = ["growl", "roar"], r = .72 },
+	bruxa = { h = 2.12, hp = 115, v = 2.8, far = 7.5, fl = true, eye = 1.98, mist = 0.9, rim = 0.45, tk = ["lift", "push"], vo = ["laugh", "whisper", "cry"], r = .55 },
+	ceifador = { h = 2.60, hp = 150, v = 3.2, far = 0.0, fl = true, eye = 2.26, mist = 0.9, rim = 0.5, tk = ["lift"], vo = ["breath", "growl"], r = .62 },
+	carcereiro = { h = 2.38, hp = 190, v = 2.3, far = 0.0, fl = true, eye = 2.19, mist = 0.8, rim = 0.45, tk = [], vo = ["growl", "chain"], r = .70 },
+	necromante = { h = 2.40, hp = 140, v = 2.4, far = 8.0, fl = true, eye = 2.24, mist = 0.9, rim = 0.5, tk = ["lift", "choke"], vo = ["whisper", "growl"], r = .55 },
+	imitador = { h = 1.92, hp = 125, v = 4.2, far = 6.0, fl = false, eye = 1.80, mist = 0.45, rim = 0.4, tk = [], vo = ["breath", "whisper"], r = .5 },
+	rastejante = { h = .95, fz = .5, hp = 110, v = 5.0, far = 3.6, fl = false, eye = .59, mist = 0, rim = 0.35, tk = [], vo = ["growl", "breath"], r = .8 },
+	devorador = { h = 2.30, hp = 210, v = 1.9, far = 0.0, fl = true, eye = 2.15, mist = 0.8, rim = 0.45, tk = [], vo = ["growl", "roar"], r = .85 },
+	infernal = { h = 2.22, hp = 175, v = 3.3, far = 0.0, fl = true, eye = 2.07, mist = 0.6, rim = 0.45, tk = ["push"], vo = ["growl", "roar"], r = .72 },
 }
 const P := {
 	idle = { chest = Vector3(6, 0, 0), head = Vector3(2, 0, 4), "arm.l" = Vector3(-8, 0, 4), "fore.l" = Vector3(-16, 0, 0), "hand.l" = Vector3(-6, 0, 0) },
@@ -47,7 +47,8 @@ var fires: Array = []     # rastro de fogo do Infernal
 var dead_kin: Array = []  # mortos erguidos pelo Necromante
 
 static func model(k: String) -> SpectreModel:
-	var d: Dictionary = T[k]; return SpectreModel.make(k, { rim_col = Game.ENTITIES[k].color, rim = d.rim, gain = .74, fade_h = .30 if d.fl else 0.0, atlas = 1.0, lit = d.lit, wind = 0.0 })
+	var d: Dictionary = T[k]; if d.has("mist"): return SpectreModel.make(k, { rim_col = Game.ENTITIES[k].color, rim = d.rim, gain = .80, fade_h = d.mist, ember = 1.0 if k == "infernal" else 0.0 })
+	return SpectreModel.make(k, { rim_col = Game.ENTITIES[k].color, rim = d.rim, gain = .74, fade_h = .30 if d.fl else 0.0, atlas = 1.0, lit = d.lit, wind = 0.0 })
 static func make(k: String) -> Wraith:
 	var w := Wraith.new(); var d: Dictionary = T[k]; w.id = k; w.c = d; w.hp_max = d.hp; w.radius = d.r; w.height = d.h; w.tint = Game.ENTITIES[k].color; w.body = model(k); w.add_child(w.body); w.mat = w.body.mat; w.body.set_pose(P.idle); w.body.gait.stepped.connect(w._step)
 	if k in ["infernal", "devorador", "bruxa"]: var l := Mats.omni(w.tint, 1.5, 3.6, Vector3(0, .1, .6), w); w.remove_child(l); w.body.attach("chest", l)
@@ -77,7 +78,7 @@ func _pose(s: String, dt: float) -> void:
 	elif id == "ceifador" and P.has(s) and s != "idle" and s != "stalk": # a lâmina vai para trás e desce à frente
 		var w := { wind = -42.0, lunge = 78.0 }.get(s, 6.0) as float; p["hand.r"] = Vector3(w - p.get("arm.r", p["arm.l"]).x - p.get("fore.r", p["fore.l"]).x, 0, 0)
 	elif id == "necromante" and s in ["cast", "raise"]: var k := .42 if s == "cast" else .62; p["arm.l"] *= k; p["fore.l"] = Vector3(-26, 0, 0)
-	if id == "devorador": var k := 26.0 * sin(st * 3) if s != "cast" else -30 + 16 * sin(st * 17); p["claw.l"] = Vector3(k * .4, 0, k); p["claw.r"] = Vector3(k * .4, 0, -k)
+	if s in ["wind", "cast", "raise", "scream", "lunge"]: p.jaw = Vector3(16 + 3 * sin(st * 31), 0, 0) # o grito
 	body.set_pose(p, 190.0 if s in ["wind", "lunge", "cast", "raise"] else 62.0)
 
 func _seen() -> bool:
@@ -260,5 +261,5 @@ func _burning(dt: float) -> void:
 		f[1] -= dt; if randf() < dt * 3: Fx.spark(f[0] + Vector3.UP * .2, Color(1, .42, .1), .4, 1.6)
 		var q: Vector3 = player.global_position - f[0]; q.y = 0; if q.length() < .8 and player.iframe <= 0: player.hurt(dmg(5), Vector3.ZERO)
 	fires = fires.filter(func(f): return f[1] > 0)
-func _writhe() -> void:
-	super(); if rite == "purify" and id == "rastejante": body.pose.merge({ "leg1.l" = Vector3(40 * sin(st * 15), 0, 30), "leg1.r" = Vector3(40 * cos(st * 14), 0, -30), "leg2.l" = Vector3(0, 30 * sin(st * 17), 34), "leg2.r" = Vector3(0, 30 * cos(st * 13), -34), "leg3.l" = Vector3(0, 26 * cos(st * 16), 28), "leg3.r" = Vector3(0, 26 * sin(st * 12), -28) }, true)
+func _thrash(k: float) -> void:
+	super(k); if id == "rastejante": body.pose.merge({ "leg1.l" = Vector3(40 * sin(st * 15), 0, 30) * k, "leg1.r" = Vector3(40 * cos(st * 14), 0, -30) * k, "leg3.l" = Vector3(0, 26 * cos(st * 16), 28) * k, "leg3.r" = Vector3(0, 26 * sin(st * 12), -28) * k }, true)

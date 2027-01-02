@@ -13,7 +13,7 @@ const CRASH_TIME := 5.0
 
 # comandos do quadro (HUD, teclado ou robô de teste)
 const SILVER := Color(.86, .93, 1.0) # bala de prata
-var cmd := { move = Vector2.ZERO, fire = false, free = false, dodge = false, reload = false, blink = false, burst = false, demon = false, use = false, purify = false, dome = false, photo = false }
+var cmd := { move = Vector2.ZERO, fire = false, free = false, dodge = false, reload = false, blink = false, burst = false, demon = false, use = false, purify = false, dome = false, photo = false, soul0 = false, soul1 = false }
 var was := {}              # comandos do quadro anterior, para reconhecer um toque novo
 var mission: Node
 var model: HunterModel     # braços e arma, presos à câmera
@@ -39,6 +39,8 @@ var iframe := 0.0
 var combat_t := 0.0
 var cds := { blink = 0.0, burst = 0.0, purify = 0.0, dome = 0.0, photo = 0.0 }
 var rites: Rites
+var reap: Reaping          # efeito da captura
+var souls: Souls           # poderes roubados
 var grip := {}             # telecinese: { by, kind, t, dur, esc }
 var air := 0.0             # altura do corpo fora do chão
 var knock := Vector3.ZERO
@@ -53,9 +55,9 @@ var locked := false
 var dead := false
 var hurt_fx := 0.0
 var step_d := 0.0
-var beam_t := 0.0
 var bound := 0.0
 var bound_c := Vector3.ZERO
+var area := Rect2()       # limite retangular em volta de bound_c (cemitério)
 var cam_kick := 0.0
 var cam_roll := 0.0
 var fov_k := 0.0
@@ -72,7 +74,8 @@ func _ready() -> void:
 	cam = Camera3D.new(); cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; cam.near = .05; cam.far = 220; add_child(cam); cam.current = true; cam.cull_mask = 0xFFFFF & ~(1 << 10)
 	model = HunterModel.new(); cam.add_child(model); model.first_person(); double = HunterModel.new(); add_child(double); double.set_layer(1 << 10); double.visible = false
 	lamp = SpotLight3D.new(); lamp.light_color = Color(.86, .93, 1.0); lamp.light_energy = 5.5; lamp.spot_range = 17; lamp.spot_angle = 31; lamp.spot_attenuation = .9; lamp.spot_angle_attenuation = 1.3; lamp.shadow_enabled = Game.opt.quality > 0; lamp.shadow_bias = .06; lamp.position = Vector3(.35, -.1, -.9); cam.add_child(lamp)
-	rites = Rites.new(); rites.p = self; add_child(rites); hp_max = Game.max_hp(); hp = hp_max; energy_max = Game.max_energy(); energy = energy_max; ammo = wdata().clip
+	rites = Rites.new(); rites.p = self; add_child(rites); reap = Reaping.new(); reap.p = self; add_child(reap); souls = Souls.new(); souls.p = self; add_child(souls); for k in Game.SOULS: cds[k] = 0.0
+	hp_max = Game.max_hp(); hp = hp_max; energy_max = Game.max_energy(); energy = energy_max; ammo = wdata().clip
 
 func wdata() -> Dictionary: return Game.WEAPONS[Game.weapon]
 func aim_back() -> Vector3: return Vector3(sin(yaw), 0, cos(yaw))
@@ -82,13 +85,13 @@ func busy() -> bool: return dodge_t > 0 or dead
 
 func _physics_process(dt: float) -> void:
 	if dead: velocity = Vector3.ZERO; air = move_toward(air, 0, dt * 6); return
-	_timers(dt); rites.tick(dt); _assist(dt)
+	_timers(dt); rites.tick(dt); souls.tick(dt); _assist(dt)
 	var mv: Vector2 = cmd.move; var wish := Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw)
-	if locked or grip: wish = Vector3.ZERO
+	if locked or grip or souls.drive: wish = Vector3.ZERO
 	_target(dt)
 	if grip: _gripped(dt)
-	elif not locked: _actions(dt, wish)
-	was = cmd.duplicate(); air = move_toward(air, _air_goal(), dt * (2.4 if grip else 9.0)); model.grip = grip.kind if grip else ""
+	elif not locked and not souls.drive: _actions(dt, wish)
+	was = cmd.duplicate(); air = move_toward(air, _air_goal(), dt * (2.4 if grip else 40.0 if souls.drive else 9.0)); model.grip = grip.kind if grip else ""
 	# analógico no fim do curso: corre; no meio: anda
 	run_k = move_toward(run_k, 1.0 if mv.length() > .93 and mv.y < .35 and combat_t <= 0 and not rites.busy() else 0.0, dt * 3.5)
 	var sp := SPEED * (1 + .42 * run_k) * (.25 if rites.busy() else 1.0) * (1.25 if demon > 0 else .6 if crash > 0 else 1.0) * (.35 if weak_target and cmd.use else 1.0) * (.82 if combat_t > 0 and fire_t > 0 else 1.0)
@@ -98,6 +101,7 @@ func _physics_process(dt: float) -> void:
 	if bound > 0:
 		var o := global_position - bound_c; o.y = 0
 		if o.length() > bound: global_position = bound_c + o.normalized() * bound
+	if area.has_area(): global_position = Vector3(bound_c.x + clampf(global_position.x - bound_c.x, area.position.x, area.end.x), global_position.y, bound_c.z + clampf(global_position.z - bound_c.z, area.position.y, area.end.y))
 	# braços sempre prontos; correndo, a arma baixa
 	var lv := velocity.rotated(Vector3.UP, -yaw) / SPEED; model.drive(Vector2(lv.x, -lv.z), run_k < .6 or reload_t > 0, dt)
 	if double.visible: double.rotation.y = yaw + PI; double.drive(Vector2(lv.x, -lv.z), combat_t > 0, dt)
@@ -162,11 +166,11 @@ func _actions(dt: float, wish: Vector3) -> void:
 	if cmd.dome and not was.get("dome", false): rites.sanctuary()
 	if cmd.photo and not was.get("photo", false): rites.photo()
 	if rites.busy(): return
+	for i in 2: if cmd["soul%d" % i] and not was.get("soul%d" % i, false) and not reap.active(): souls.use(i)
 	if weak_target and cmd.use and dodge_t <= 0:
-		combat_t = 1.2; beam_t -= dt
-		if beam_t <= 0: beam_t = .05; Fx.beam(model.core.global_position, weak_target.center() + Vector3(randf_range(-.2, .2), randf_range(-.3, .3), 0), Game.COL.soul, .09, .09)
-		if weak_target.cap < .02: Sfx.play("capture", .9)
-		weak_target.capture_tick(dt, .62 * (1.0 + .1 * Game.up_lv.core)); return
+		combat_t = 1.2; var wt := weak_target; reap.pull(wt); hold_view(wt.center(), dt, 3.5)
+		if wt.cap < .02: Sfx.play("capture", .9)
+		wt.capture_tick(dt, .58 * (1.0 + .1 * Game.up_lv.core)); return
 	# recarrega sozinho quando a luta dá uma folga
 	if (cmd.reload or combat_t <= 0) and reload_t <= 0 and ammo < wdata().clip: _reload()
 	var auto: bool = Game.opt.autofire and target != null and not target.weak and target.real
@@ -185,15 +189,16 @@ func _fire() -> void:
 	var mz := model.muzzle.global_position; Fx.flash(mz, fire_col, 4.5, 6, .07); Fx.muzzle(mz, fire_col, .22 if w.pellets == 1 else .42)
 	var o := cam.global_position; var fw := -cam.global_basis.z; var base := fw
 	if target: base = (target.center() - o).normalized()
-	var acc := {}; var dir0 := base
+	var acc := {}; var dir0 := base; var sneak := 3.0 if souls.veil > 0 else 1.0; if sneak > 1: souls.veil = 0; iframe = .1; Fx.ring(global_position, souls.col("crianca"), 2.4, .35, 1.3)
 	for i in w.pellets:
 		var s := deg_to_rad(w.spread); var d := (base + cam.global_basis.x * randfn(0, s * .5) + cam.global_basis.y * randfn(0, s * .5)).normalized()
 		var hit := _ray(o + d * .1, d, w.range); Fx.beam(mz, hit.pos, col, .11 if last else .035, .07)
 		if hit.foe: acc[hit.foe] = acc.get(hit.foe, 0) + 1
 		else: Fx.spark(hit.pos, col, .3)
 	if not acc.is_empty(): stats.hits += 1; energy = minf(energy_max, energy + w.gain * .3)
+	if souls.echo > 0: var hf: Foe = acc.keys()[0] if acc else null; souls.echo_shot(hf, hf.center() if hf else o + dir0 * 14, Game.weapon_dmg(Game.weapon) * w.pellets * _dmg())
 	for f: Foe in acc:
-		var crit: bool = randf() < .1 or last; var a: float = Game.weapon_dmg(Game.weapon) * acc[f] * _dmg() * (1.8 if crit else 1.0) * randf_range(.93, 1.07)
+		var crit: bool = randf() < .1 or last; var a: float = Game.weapon_dmg(Game.weapon) * acc[f] * _dmg() * (1.8 if crit else 1.0) * sneak * randf_range(.93, 1.07)
 		if w.pellets > 1: a *= clampf(1.35 - f.global_position.distance_to(global_position) * .05, .45, 1.2)
 		f.hit(a, dir0, crit, w.knock * acc[f] / w.pellets); Fx.flash(f.center() - dir0 * (f.radius + .3), col, 2.5, 3, .09)
 		if last: Fx.ring(f.global_position, col, 3, .35); Fx.flash(f.center(), col, 6, 8, .2); _blast_at(f.global_position, 3, Game.weapon_dmg(Game.weapon) * 1.5 * _dmg(), 1, f)
@@ -250,6 +255,7 @@ func _fall() -> void:
 # ---- telecinese dos fantasmas
 func _air_goal() -> float:
 	if portal_k > 0: return 1.1
+	if souls.drive: return souls.lift
 	if grip: return 1.55 + .12 * sin(grip.t * 2.1) if grip.kind == "lift" else 1.15 + .05 * sin(grip.t * 9)
 	return 0.0
 ## Devolve false se o caçador escapou (esquiva, redoma ou já preso).

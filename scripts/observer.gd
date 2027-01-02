@@ -23,12 +23,12 @@ const P := {
 }
 
 func _init() -> void:
-	id = "observer"; hp_max = Game.ENTITIES.observer.hp; tint = PURPLE; radius = .62; height = 2.75
+	id = "observer"; hp_max = Game.ENTITIES.observer.hp; tint = PURPLE; radius = .62; height = 2.55
 	body = model(); add_child(body); mat = body.mat
 	var l := Mats.omni(PURPLE, 1.1, 2.6, Vector3(0, .25, .5), self); remove_child(l); body.attach("head", l); body.set_pose(P.idle)
 
 ## O olho faz parte do modelo: brilha roxo e fica vermelho antes da investida.
-static func model() -> SpectreModel: return SpectreModel.make("observer", { rim_col = PURPLE, rim = .6, gain = .50, fade_h = .5, atlas = 1.0, lit = 2.4, rage = 1.0, wind = 0.0 })
+static func model() -> SpectreModel: return SpectreModel.make("observer", { rim_col = PURPLE, rim = .5, gain = .80, fade_h = 1.0 })
 
 func demo(s: String) -> void: body.set_pose(P.get(s, P.idle)); heat = 1.0 if s in ["wind", "lunge"] else 0.0; _paint()
 
@@ -81,7 +81,7 @@ func think(dt: float) -> void:
 	_paint()
 
 func _paint() -> void:
-	mat.set_shader_parameter("alpha", fade); mat.set_shader_parameter("heat", heat); mat.set_shader_parameter("lit", (2.4 + heat * 1.6) * (.55 + .3 * sin(st * 11) if weak else 1.0))
+	mat.set_shader_parameter("alpha", fade); mat.set_shader_parameter("heat", heat); mat.set_shader_parameter("lit", (1.0 + heat * .7) * (.55 + .3 * sin(st * 11) if weak else 1.0))
 
 ## Rastro de silhuetas roxas quando se move rápido.
 func _ghost_trail() -> void:

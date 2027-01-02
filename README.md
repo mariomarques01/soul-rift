@@ -18,6 +18,7 @@ Dá para extrair antes, a partir do primeiro selo. Ao cair, você perde 65% do q
 | Grito, demônio | botão que aparece quando dá para usar | E, G |
 | Recarga | automática | R |
 | Capturar / interagir | botão de contexto (segure) | C |
+| Almas equipadas (até duas) | botões com o nome do poder | F / V |
 
 ## Pastas
 - `scripts/` regras e telas: `mission.gd` (partida), `player.gd`, `foe.gd` (base das entidades), `scares.gd` (diretor de sustos), `hud.gd`, `hub.gd`
@@ -31,6 +32,6 @@ Em *Settings → Pages*, a origem deve ser *Deploy from a branch* → `gh-pages`
 
 ## Créditos
 Mortos, móveis e cemitério: KayKit, de Kay Lousberg (CC0). Fontes Cinzel e Rajdhani (OFL). Licenças em `assets/licenses/`.
-Anatomia de base do Hunter e da Noiva: MakeHuman (CC0), de makehumancommunity/makehuman.
+Anatomia de base do Hunter, da Noiva e dos fantasmas: MakeHuman (CC0), de makehumancommunity/makehuman.
 Sons: trechos CC0 do acervo ESC-50 (lista em `assets/licenses/ESC-50-clipes-CC0.txt`) misturados a síntese própria. Falas em latim: eSpeak NG (`tools/voice_sfx.py`).
 Entidades esculpidas e shaders: feitos para este projeto.

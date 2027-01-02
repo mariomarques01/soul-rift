@@ -17,6 +17,11 @@ func _save() -> void:
 	Game.restore({ credits = "x", weapon = "bazuca", weapon_lv = [], threat = 99.0, opt = { sens = null } }); ok(Game.credits == 321 and Game.weapon == "pistol" and Game.threat == Game.threat_max, "save corrompido não quebra")
 	Game.restore(JSON.parse_string("{\"v\":2,\"captured\":{\"observer\":3},\"known\":{\"bride\":true}}")); ok(Game.captured.observer == 3 and Game.captured.infernal == 0 and Game.known.bride and not Game.known.imitador and Game.captured.size() == Game.ENTITIES.size(), "save antigo ganha os fantasmas novos"); Game.captured.observer = 0; Game.known.bride = false
 	Game.restore(JSON.parse_string("{\"notes\":[2]}")); ok(2 in Game.notes, "registro lido não se repete após carregar")
+	# almas: só as capturadas, sem repetir, no máximo duas
+	ok(Game.SOULS.size() == Game.ENTITIES.size() - 1 and Game.SOULS.keys().all(func(x): return Game.ENTITIES.has(x)), "toda espécie tem um poder"); var c0: Dictionary = Game.captured.duplicate()
+	Game.restore({ captured = { bruxa = 2, ceifador = 1, infernal = 1 }, souls = ["bruxa", "bruxa"] }); ok(Game.souls == ["bruxa", ""], "alma repetida sai"); Game.restore({ souls = ["devorador", 7] }); ok(Game.souls == ["", ""], "alma não capturada sai"); Game.restore({ souls = "x" }); ok(Game.souls == ["", ""], "almas corrompidas não quebram")
+	Game.restore({ captured = { bruxa = 2 } }); ok(Game.souls.size() == 2 and not "" in Game.souls, "save antigo já vem com almas equipadas"); Game.souls = ["bruxa", "ceifador"]; ok(not Game.equip_soul("infernal", false) and Game.equip_soul("infernal") and Game.souls == ["ceifador", "infernal"], "troca de alma"); ok(JSON.parse_string(JSON.stringify(Game.snapshot())).souls == ["ceifador", "infernal"], "almas salvas")
+	Game.captured = c0; Game.souls = ["", ""]
 func _economy() -> void:
 	Game.credits = 249; ok(not Game.buy_weapon("shotgun"), "sem crédito não compra"); Game.credits = 250; ok(Game.buy_weapon("shotgun") and Game.credits == 0 and Game.weapon_lv.shotgun == 1, "compra"); Game.power_lv.burst = 0; Game.essence = 999; ok(not Game.buy_power("burst"), "poder selado não melhora")
 	ok(Game.corruption_tier(25) == 0 and Game.corruption_tier(26) == 1 and Game.corruption_tier(51) == 2 and Game.corruption_tier(76) == 3 and Game.corruption_tier(100) == 4, "faixas de corrupção")
@@ -73,4 +78,15 @@ func _touch() -> void:
 	p.rites.photo(); await get_tree().create_timer(2.1).timeout; ok(not is_instance_valid(g) or g.photo, "presa na fotografia"); ok(not h.pola.is_empty(), "foto aparece"); p.cds.purify = 9; p.cds.dome = 0; p.rites.kind = ""
 	p.energy = 100; h.haunted = 1; _ev(h, 1, q, true); await get_tree().create_timer(.9).timeout; _ev(h, 1, q, false); ok(p.rites.dome_t > 0, "segurar abre o círculo"); await get_tree().create_timer(1.0).timeout
 	p.energy = 100; var z := p.global_position; var d := h.pos_of("dodge"); for i in 2: _ev(h, 4, d, true); await get_tree().create_timer(.06).timeout; _ev(h, 4, d, false); await get_tree().create_timer(.06).timeout
-	ok(p.cds.blink > 0, "dois toques na esquiva saltam"); ok(z != p.global_position, "salto desloca"); m.queue_free()
+	ok(p.cds.blink > 0, "dois toques na esquiva saltam"); ok(z != p.global_position, "salto desloca"); await _powers(m, p); m.queue_free()
+## Cada alma, usada pelo botão diante de dois alvos, gasta energia, entra em recarga e deixa o corpo livre.
+func _powers(m: Mission, p: Player) -> void:
+	var h := m.hud; p.god = true; for x in get_tree().get_nodes_in_group("foes"): x.die(false)
+	for id in Game.SOULS:
+		Game.captured[id] = 1; Game.souls = [id, ""]; p.snap(m.mansion.center(m.mansion.start) + Vector3(0, 0, 3), 0); var a := []
+		for s in [-1, 1]: var f := m.spawn("ceifador", p.global_position + Vector3(s, 0, -4), p.global_position, 0); f.spawn_t = 0; f.tk = 99; f.stun = 99; f.hp_max = 900; f.hp = 900; a.append(f)
+		p.energy = 100; p.corruption = 0; p.pitch = 0; p.cam_pitch = 0; h.haunted = 1; await get_tree().create_timer(.1).timeout; ok(h.shown("soul0") and not h.shown("soul1"), "botão da alma " + id); var hp0: float = a[0].hp + a[1].hp; var q := h.pos_of("soul0"); _ev(h, 2, q, true); await get_tree().create_timer(.06).timeout; _ev(h, 2, q, false); ok(p.cds[id] > 0 and p.energy < 90, "alma gasta energia: " + id)
+		await get_tree().create_timer(3.4).timeout; ok(not p.souls.drive and p.souls.lift == 0, "corpo livre: " + id)
+		if not id in ["crianca", "necromante", "imitador"]: ok(not is_instance_valid(a[0]) or not is_instance_valid(a[1]) or a[0].hp + a[1].hp < hp0, "alma fere: " + id)
+		for x in get_tree().get_nodes_in_group("foes"): x.die(false)
+		p.souls.clear()

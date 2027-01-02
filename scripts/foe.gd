@@ -15,6 +15,7 @@ var weak := false
 var weak_t := 0.0
 var cap := 0.0            # progresso da captura, 0..1
 var capturing := false
+var grab_t := 0.0         # sendo arrancado do corpo neste instante
 var alive := true
 var real := true          # ilusões não contam, não capturam
 var can_capture := true
@@ -94,7 +95,7 @@ func _weaken() -> void:
 	Fx.ring(global_position, Game.COL.soul, 2.4, 0.6); if mission: mission.on_weak(self)
 
 func capture_tick(dt: float, rate: float) -> bool:
-	capturing = true; cap += dt * rate
+	capturing = true; grab_t = .12; cap += dt * rate
 	if cap >= 1.0: die(true); return true
 	return false
 
@@ -102,7 +103,7 @@ func die(was_captured: bool) -> void:
 	if not alive or player == null: return
 	alive = false; remove_from_group("foes")
 	if was_captured:
-		Sfx.play("reward", 0.9); Fx.ring(global_position, Game.COL.soul, 4.0, 0.7, 1.5); Fx.flash(center(), Game.COL.soul, 6, 9, 0.4)
+		Fx.ring(global_position, Game.COL.soul, 4.0, 0.7, 1.5); Fx.flash(center(), Game.COL.soul, 8, 10, 0.5); Fx.kick(.4)
 	else:
 		Sfx.at("ghost_die", global_position, 1.2); Fx.spark(center(), tint, 1.2, 0.6); Fx.flash(center(), tint, 4, 7, 0.3)
 	gone.emit(self, was_captured); _death_anim(was_captured)
@@ -125,8 +126,9 @@ func freeze(on: bool) -> void:
 	if "anim" in self: get("anim").speed_scale = 0.0 if on else 1.0
 ## Debate-se dentro do pentagrama: braços chicoteiam, costas arqueiam, cabeça sacode.
 func _writhe() -> void:
-	if rite != "purify": return
-	var q := st * 13; var k := writhe
+	if rite == "purify": _thrash(writhe)
+func _thrash(k: float) -> void:
+	var q := st * 13
 	if "body" in self: get("body").set_pose({ chest = Vector3(-18 + 30 * sin(q * .61), 26 * sin(q * .47), 20 * sin(q * .73)) * k, head = Vector3(-24 + 26 * sin(q * .9), 34 * sin(q * 1.13), 22 * sin(q * .8)) * k, jaw = Vector3(22, 0, 0) * k, "arm.l" = Vector3(-96 + 46 * sin(q), 0, 34 + 30 * sin(q * .7)) * k, "arm.r" = Vector3(-96 - 46 * sin(q * 1.1 + 1), 0, -34 - 30 * cos(q * .8)) * k, "fore.l" = Vector3(-42 + 40 * sin(q * 1.4), 0, 0) * k, "fore.r" = Vector3(-42 - 40 * sin(q * 1.3), 0, 0) * k, "hand.l" = Vector3(-34, 0, 0) * k, tail = Vector3(24 * sin(q * .9), 0, 18 * sin(q * .6)) * k, skirt = Vector3(16 * sin(q * .9), 0, 12 * sin(q * .6)) * k, veil = Vector3(26 * sin(q * .7), 0, 0) * k }, 190); get("body").position.y = 0
 	else: rotation.z = .12 * sin(q) * k
 func _unline() -> void: if line: line.queue_free(); line = null
@@ -150,7 +152,7 @@ func _death_anim(c: bool) -> void:
 		else: t.tween_property(self, "scale", Vector3(.7, .02, .7), 1.1).set_ease(Tween.EASE_IN)
 		t.chain().tween_callback(queue_free); return
 	if c:
-		t.tween_property(self, "scale", Vector3.ONE * 0.05, 0.35).set_ease(Tween.EASE_IN); t.tween_property(self, "global_position", player.global_position + Vector3.UP * 1.2, 0.35)
+		t.kill(); _thrash(1.3); player.reap.swallow(self); return
 	elif mat: t.tween_method(func(v): mat.set_shader_parameter("dissolve", v), 0.0, 1.0, 0.7)
 	t.chain().tween_callback(queue_free)
 
@@ -165,8 +167,8 @@ func _physics_process(dt: float) -> void:
 	if rite != "": _writhe(); return
 	if spawn_t > 0:
 		spawn_t -= dt
-		if mat: mat.set_shader_parameter("dissolve", clampf(spawn_t / 0.9, 0, 1))
-		if rise > 0: position.y = home.y - 2.4 * clampf(spawn_t / .9, 0, 1)
+		if mat: mat.set_shader_parameter("dissolve", clampf(spawn_t / 0.9, 0, 1) * (.5 if rise > 1 else 1.0))
+		if rise > 0: position.y = home.y - 2.4 * smoothstep(0, 1, spawn_t / maxf(.9, rise))
 		if spawn_t <= 0: rise = 0; if mat: mat.set_shader_parameter("dissolve", 0.0)
 		return
 	_ambient(dt); if not alive: return
@@ -174,14 +176,26 @@ func _physics_process(dt: float) -> void:
 		var q := push * dt * 5.0; var o := global_position + Vector3.UP; push = push.lerp(Vector3.ZERO, minf(1, dt * 7))
 		if player.clear_line(o, o + q + q.normalized() * radius): position += q # a parede segura o empurrão
 	if weak:
-		weak_t -= dt
-		if weak_t <= 0: weak = false; hp = hp_max * 0.45; cap = 0; can_capture = true; go("idle"); Fx.ring(global_position, Game.COL.evil, 2.5)
-		else: weak_move(dt)
+		grab_t = maxf(0, grab_t - dt); burn = 0; if grab_t <= 0: weak_t -= dt
+		if grab_t > 0: _reaped(dt)
+		elif weak_t <= 0: _loose_body(1); weak = false; hp = hp_max * 0.45; cap = 0; can_capture = true; go("idle"); Fx.ring(global_position, Game.COL.evil, 2.5)
+		else: _loose_body(dt * 7); weak_move(dt)
 	elif bound_t > 0: weak_move(dt)
 	elif stun <= 0 and not _telekinesis(dt): think(dt * 1.0)
 	if bounds > 0:
 		var d := position - home; d.y = 0
 		if d.length() > bounds: position = home + d.normalized() * bounds + Vector3(0, position.y - home.y, 0)
+
+## Alma sendo puxada: sai do chão, estica na direção da mão e se debate cada vez mais.
+func _reaped(dt: float) -> void:
+	var b = get("body"); face(to_player(), dt, 9); if not b is Node3D: return
+	if b is SpectreModel: freeze(false); _thrash(.30 + .75 * cap)
+	var j := sin(st * 47) * .035 * cap; b.position.y = lerpf(b.position.y, .10 + .55 * cap * cap + .05 * sin(st * 21) * cap, minf(1, dt * 8)); b.position.x = j; b.rotation.x = lerpf(b.rotation.x, .10 + .34 * cap, minf(1, dt * 6)); b.scale = Vector3(1 - .26 * cap + j, 1 + .20 * cap - j, 1 - .10 * cap)
+	if mat: mat.set_shader_parameter("soul", cap); mat.set_shader_parameter("add_col", Vector3(.10, .42, .28) * cap * (.45 + .25 * sin(st * 29)))
+func _loose_body(k: float) -> void:
+	var b = get("body"); if not b is Node3D or b.scale == Vector3.ONE: return
+	k = minf(1, k); b.scale = b.scale.lerp(Vector3.ONE, k); b.rotation.x = lerpf(b.rotation.x, 0, k); b.position.x = lerpf(b.position.x, 0, k); if b.scale.distance_to(Vector3.ONE) < .01: b.scale = Vector3.ONE; b.rotation.x = 0; b.position.x = 0
+	if mat: mat.set_shader_parameter("soul", 0.0); mat.set_shader_parameter("add_col", Vector3.ZERO)
 
 ## Voz, queimadura, tempo de visita e altura das correntes.
 func _ambient(dt: float) -> void:

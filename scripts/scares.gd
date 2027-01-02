@@ -79,7 +79,7 @@ const FACE := {
 }
 ## Ataque à câmera: surge colado, grita, some. Sem dano.
 func _slam_face(k: String, silent := false) -> void:
-	var c := m.player.cam; var f := -c.global_basis.z; f.y = 0; f = f.normalized(); var s := ghost(k, c.global_position + f * 1.75, "idle"); s.set_pose(FACE.get(k, Wraith.FACE), 500); s.global_position.y = c.global_position.y - (2.46 if k == "observer" else 2.12 if k == "bride" else Wraith.T[k].eye); s.mat.set_shader_parameter("near_fade", 0.0); m.player.model.visible = false; m.player.hide_body = .55
+	var c := m.player.cam; var f := -c.global_basis.z; f.y = 0; f = f.normalized(); var s := ghost(k, c.global_position + f * (1.75 + Wraith.T.get(k, {}).get("fz", 0.0)), "idle"); s.set_pose(FACE.get(k, Wraith.FACE), 500); s.global_position.y = c.global_position.y - (2.46 if k == "observer" else 2.12 if k == "bride" else Wraith.T[k].eye); s.mat.set_shader_parameter("near_fade", 0.0); m.player.model.visible = false; m.player.hide_body = .55
 	s.mat.set_shader_parameter("heat", .7 if k == "observer" else .0); Fx.flash(c.global_position + f * .9, Color(.8, .88, 1), 2.2, 3, .6); var lz: float = m.player.lamp.position.z; m.player.lamp.position.z = .2
 	if not silent: Sfx.play("sting", 1.0, 1, 0); Sfx.play("scream", 1.0, .85); Fx.kick(1.0); m.hud.glitch = .35; _buzz(220)
 	var w := s.create_tween(); w.tween_property(s, "global_position", s.global_position - f * .95, .14).set_ease(Tween.EASE_IN); await _wait(.5); vanish(s, .2); m.player.lamp.position.z = lz; await _wait(.25)

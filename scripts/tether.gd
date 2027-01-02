@@ -13,7 +13,7 @@ func link(a: Vector3, b: Vector3, c: Color, strands := 4, amp := .22, w := .035,
 	t += dt; global_transform = Transform3D.IDENTITY; if not keep: im.clear_surfaces()
 	var cam := get_viewport().get_camera_3d(); var d := b - a; var L := d.length()
 	if cam == null or L < .05: return
-	d /= L; var s := d.cross(Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT).normalized(); var u := s.cross(d); var n := 18
+	d /= L; var s := d.cross(Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT).normalized(); var u := s.cross(d); var n := 30
 	for k in strands:
 		im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for i in n + 1:

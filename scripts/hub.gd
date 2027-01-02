@@ -77,7 +77,7 @@ func _mission() -> void:
 	body.add_child(Ui.label("MANSÃO VESPER", 32, Color.WHITE, true)); body.add_child(Ui.para("Sua equipe entrou nesta casa há três noites. Quebre os três selos, entre no cemitério e enfrente O Coveiro. Você pode sair antes com o que já pegou.", 20)); var r := Ui.row(); body.add_child(r)
 	var l := Ui.label("AMEAÇA %d" % Game.threat, 26, Game.COL.evil); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; var mv := func(d): Game.threat = clampi(Game.threat + d, 1, Game.threat_max); Game.save_game(); show_tab("mission")
 	r.add_child(l); var a := Ui.button("-", mv.bind(-1), Game.COL.evil); a.disabled = Game.threat <= 1; var b := Ui.button("+", mv.bind(1), Game.COL.evil); b.disabled = Game.threat >= Game.threat_max; for x in [a, b]: x.custom_minimum_size.x = 62; r.add_child(x)
-	body.add_child(Ui.para("Recompensas x%.2f   Vida das entidades x%.2f%s" % [Game.threat_loot(), Game.threat_hp(), "" if Game.threat < Game.threat_max or Game.threat_max >= 10 else "\nVença O Coveiro para liberar a próxima ameaça."], 18)); var w := Ui.row(); body.add_child(w); w.add_child(Ui.label("Arma: " + Game.WEAPONS[Game.weapon].name, 21, Game.WEAPONS[Game.weapon].color)); w.add_child(Ui.grow()); w.add_child(Ui.label("Vitórias: %d" % Game.wins, 20, Game.COL.dim))
+	body.add_child(Ui.para("Recompensas x%.2f   Vida das entidades x%.2f%s" % [Game.threat_loot(), Game.threat_hp(), "" if Game.threat < Game.threat_max or Game.threat_max >= 10 else "\nVença O Coveiro para liberar a próxima ameaça."], 18)); var w := Ui.row(); body.add_child(w); w.add_child(Ui.label("Arma: " + Game.WEAPONS[Game.weapon].name, 21, Game.WEAPONS[Game.weapon].color)); w.add_child(Ui.grow()); w.add_child(Ui.label("Vitórias: %d" % Game.wins, 20, Game.COL.dim)); var eq := Game.souls.filter(func(x): return x != ""); body.add_child(Ui.para("Almas: " + (" + ".join(eq.map(func(x): return Game.SOULS[x].name)) if eq else "nenhuma (capture um fantasma)"), 19, Game.COL.soul))
 	body.add_child(Ui.button("INICIAR MISSÃO", func(): Sfx.play("ui_ok"); deploy.emit(), Game.COL.tech, 30, true))
 
 func _card(c: Color) -> Array: var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", Ui.style(Color(.06, .075, .13, .92), Color(c, .5), 1, 10, 14)); body.add_child(p); var v := Ui.col(5); p.add_child(v); return [p, v]
@@ -99,7 +99,14 @@ func _arsenal() -> void:
 		var u: Dictionary = Game.UPGRADES[id]; var r := Ui.row(); body.add_child(r); var x := Ui.col(0); x.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(x); var hh := Ui.row(); x.add_child(hh); hh.add_child(Ui.label(u.name, 20)); hh.add_child(Ui.pips(Game.up_lv[id], Game.MAX_LV, Game.COL.tech)); x.add_child(Ui.para(u.desc, 16)); if Game.up_lv[id] < Game.MAX_LV: _buy(r, "+1", Game.up_cost(id), Game.credits, Game.COL.gold, Game.buy_up.bind(id))
 
 func _powers() -> void:
-	body.add_child(Ui.label("PODERES", 30, Color.WHITE, true)); body.add_child(Ui.para("Poderes das entidades aumentam a corrupção. Os de luz limpam. As duas primeiras espécies capturadas fortalecem os poderes delas.", 19))
+	body.add_child(Ui.label("PODERES", 30, Color.WHITE, true)); body.add_child(Ui.para("Cada espécie capturada entrega a alma dela: leve até duas na missão. Capturar a mesma de novo a fortalece.", 19))
+	var miss := 0
+	for id in Game.SOULS:
+		if not Game.has_soul(id): miss += 1; continue
+		var s: Dictionary = Game.SOULS[id]; var c: Color = Game.ENTITIES[id].color.lightened(.15); var on: bool = id in Game.souls; var v: Control = _card(c if on else Color(c, .35))[1]; var r := Ui.row(); v.add_child(r); r.add_child(Ui.label(s.name, 24, c)); r.add_child(Ui.grow()); r.add_child(Ui.label("Força x%.2f" % Game.soul_mult(id), 17, Game.COL.dim)); v.add_child(Ui.para(s.desc, 18))
+		var r2 := Ui.row(); v.add_child(r2); r2.add_child(Ui.label("Energia %d   Corrupção %+d" % [s.cost, s.corr], 17)); r2.add_child(Ui.grow()); var b := Ui.button("TIRAR" if on else "EQUIPAR" if "" in Game.souls else "TROCAR", func(): (Game.drop_soul(id) if on else Game.equip_soul(id)); Game.save_game(); Sfx.play("ui_ok", .7); hero.shot("cast", 1.4); show_tab("powers"), c, 20); b.custom_minimum_size.y = 46; r2.add_child(b)
+	if miss: body.add_child(Ui.para("%d almas ainda vagam pela mansão. Enfraqueça um fantasma e segure CAPTURAR." % miss, 18, Game.COL.dim))
+	body.add_child(Ui.label("DO CAÇADOR", 24, Color.WHITE, true)); body.add_child(Ui.para("Salto e grito aumentam a corrupção. Os de luz limpam.", 18))
 	for id in Game.POWERS:
 		var p: Dictionary = Game.POWERS[id]; var lv: int = Game.power_lv[id]; var c: Color = Game.ENTITIES[p.from].color if p.from else p.color; var v: Control = _card(c if lv else Color(.4, .44, .55))[1]; var r := Ui.row(); v.add_child(r); r.add_child(Ui.label(p.name if lv else "PODER SELADO", 24, c if lv else Game.COL.dim)); r.add_child(Ui.grow()); r.add_child(Ui.pips(lv, Game.MAX_LV, c))
 		if lv == 0: v.add_child(Ui.para("Capture um fantasma para absorver." if id == "blink" else "Capture uma segunda espécie para absorver.", 19)); continue
@@ -109,7 +116,7 @@ func _powers() -> void:
 func _cells() -> void:
 	body.custom_minimum_size.x = 400; body.add_child(Ui.label("CONTENÇÃO", 30, Color.WHITE, true))
 	for id in Game.ENTITIES:
-		var e: Dictionary = Game.ENTITIES[id]; var n: int = Game.captured[id]; var v: Control = _card(e.color if n else Color(.4, .44, .55))[1]; var r := Ui.row(); v.add_child(r); r.add_child(Ui.label(e.name if n else "???", 23, e.color if n else Game.COL.dim)); r.add_child(Ui.grow()); r.add_child(Ui.label(("Derrotado x%d" if id == "gravedigger" else "Capturado x%d") % n, 18, Game.COL.dim)); v.add_child(Ui.para(e.hint if n else "Ainda não contido.", 17))
+		var e: Dictionary = Game.ENTITIES[id]; var n: int = Game.captured[id]; var v: Control = _card(e.color if n else Color(.4, .44, .55))[1]; var r := Ui.row(); v.add_child(r); r.add_child(Ui.label(e.name if n else "???", 23, e.color if n else Game.COL.dim)); r.add_child(Ui.grow()); r.add_child(Ui.label(("Derrotado x%d" if id == "gravedigger" else "Capturado x%d") % n, 18, Game.COL.dim)); v.add_child(Ui.para(e.hint if n else "Ainda não contido.", 17)); if n and Game.SOULS.has(id): v.add_child(Ui.para("Alma: " + Game.SOULS[id].name, 17, e.color.lightened(.25)))
 	body.add_child(Ui.para("Registros da equipe: %d de %d" % [Game.notes.size(), Mission.LORE.size()], 19, Color(.95, .88, .7)))
 
 func _results() -> void:
@@ -117,6 +124,7 @@ func _results() -> void:
 	v.add_child(Ui.label({ win = "O COVEIRO CAIU", extract = "EXTRAÇÃO SEGURA", dead = "VOCÊ FOI LEVADO" }[r.how], 40, k, true)); var s: Dictionary = r.stats; var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 60); v.add_child(g)
 	for x in [["Créditos", "+%d" % r.credits, Game.COL.gold], ["Essência", "+%d" % r.essence, Game.COL.soul], ["Capturas", str(s.caps), Color.WHITE], ["Destruídos", str(s.kills), Color.WHITE], ["Selos", "%d/3" % r.seals, Color.WHITE], ["Tempo", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60], Color.WHITE]]: g.add_child(Ui.label(x[0], 23, Game.COL.dim)); g.add_child(Ui.label(x[1], 23, x[2]))
 	if r.lost > 0: v.add_child(Ui.para("Ao cair, você perdeu %d créditos. Extrair antes garante tudo." % r.lost, 20, Game.COL.evil))
+	for u in r.get("souls", []): v.add_child(Ui.label("Alma absorvida: " + Game.SOULS[u].name, 23, Game.ENTITIES[u].color.lightened(.2)))
 	for u in r.unlocked: v.add_child(Ui.label("Poder fortalecido: " + Game.POWERS[u].name, 23, Game.COL.soul))
 	if r.next: v.add_child(Ui.label("Ameaça %d liberada" % Game.threat_max, 23, Game.COL.evil))
 	v.add_child(Ui.button("CONTINUAR", func(): bg.queue_free(); show_tab("arsenal" if Game.credits >= Game.weapon_cost(Game.weapon) else "mission"), k, 26, true)); Sfx.play("reward" if r.how != "dead" else "lock", .8)

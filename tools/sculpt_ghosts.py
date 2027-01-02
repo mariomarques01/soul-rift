@@ -1,0 +1,306 @@
+"""Os mortos da mansão: corpos humanos (MakeHuman, CC0), pálidos e de olhos vazios, com mortalhas, correntes e cabelo.
+Uso: MAKEHUMAN=/caminho/makehuman python3 tools/sculpt_ghosts.py [id...]
+Cor por vértice, sem textura. COLOR.a: 0 tecido, .5 cabelo, 1 corpo. UV2: pele = mapa do corpo, < -5 = luz própria."""
+import os,sys
+from human import *
+from sculpt_hunter import hmap,mouth_in
+OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','assets','spectres')+'/'
+M='macrodetails/'; E_='expression/units/caucasian/'; U_=M+'universal-'
+LIT=-9.
+def bmap(b):
+    if b=='jaw' or b.startswith('tongue'): return 'jaw'
+    if b.startswith('finger') and not b.startswith('finger1') and b.split('-')[1][0] in '23': return 'fing.'+b[-1].lower()
+    r=b.split('.')[0]; return 'upper' if r in('spine01','clavicle','shoulder01','breast','neck01') else hmap(b)
+def gaunt(k=1.):
+    d={'head/head-fat-decr':.8*k,'forehead/forehead-temple-decr':.6*k}
+    for q in 'lr': d.update({f'cheek/{q}-cheek-volume-decr':1.1*k,f'cheek/{q}-cheek-bones-incr':.8*k,f'cheek/{q}-cheek-inner-decr':.8*k,f'eyes/{q}-eye-scale-incr':.5,f'eyes/{q}-eye-push1-in':.7,f'armslegs/{q}-hand-fingers-length-incr':.9*k,f'armslegs/{q}-hand-fingers-diameter-decr':.7*k})
+    return d
+def face(m=1.,brow=.9): return {E_+'mouth-open':m,E_+'eye-left-opened-up':.9,E_+'eye-right-opened-up':.9,E_+'eyebrows-left-inner-up':brow,E_+'eyebrows-right-inner-up':brow}
+
+class Ghost:
+    def __init__(s,name,T,height,jaw=8,pose=None,seed=3):
+        s.n=name; s.rng=np.random.default_rng(seed); h=s.h=Human(T,height); J=h.j; s.parts=[]
+        for g,b in(('helper-lower-teeth','jaw'),('helper-tongue','jaw'),('helper-upper-teeth','head')): i=np.unique(h.F[h.G==g]); h.w[i]=0; h.w[i,h.names.index(b)]=1; h.v[i]=h.v[i]*[.64,1,1]-[0,0,.006]
+        s.inner=mouth_in(h); iv=np.setdiff1d(np.unique(h.F[s.inner]),np.unique(h.F[~s.inner&(h.G=='body')])); h.v[iv]*=[.58,1,1]; P={'jaw':about((1,0,0),jaw)}
+        for q,x in(('.L',1),('.R',-1)):
+            P['upperarm01'+q]=((x*.24,-.97,-.03),'lowerarm01'+q); P['lowerarm01'+q]=((x*.13,-.985,.06),'wrist'+q); P['wrist'+q]=((x*.06,-.99,.08),'finger3-1'+q)
+            w,a,b=J('wrist'+q),J('finger2-1'+q),J('finger5-1'+q); pn=unit(np.cross(a-w,b-w)); pn=pn if pn@(J('finger3-3'+q,'tail')-J('finger3-1'+q))>0 else -pn
+            for f in '2345':
+                for k,d in((2,20),(3,16)): P[f'finger{f}-{k}{q}']=('curl',d,pn)
+        if pose: pose(h,P)
+        h.pose(P); h.collapse(bmap); h.dense(); s.frame()
+    def frame(s):
+        h=s.h; J=h.j; y=lambda b:V(0,J(b)[1],J(b)[2]); hp=V(0,J('upperleg01.L')[1]+.05,0)
+        s.B=B={'root':(None,(0,0,0),(0,.3,0)),'hips':('root',hp,y('spine03')),'chest':('hips',y('spine03'),y('spine01')),'upper':('chest',y('spine01'),y('neck01')),'head':('upper',y('neck02'),J('head','tail')),'jaw':('head',J('jaw'),J('jaw','tail'))}
+        for a,q in(('.l','.L'),('.r','.R')):
+            B['arm'+a]=('upper',J('upperarm01'+q),J('lowerarm01'+q)); B['fore'+a]=('arm'+a,J('lowerarm01'+q),J('wrist'+q)); B['hand'+a]=('fore'+a,J('wrist'+q),J('finger3-1'+q)); B['fing'+a]=('hand'+a,J('finger3-2'+q),J('finger3-3'+q,'tail'))
+            B['leg'+a]=('hips',J('upperleg01'+q),J('lowerleg01'+q)); B['shin'+a]=('leg'+a,J('lowerleg01'+q),J('foot'+q)); B['foot'+a]=('shin'+a,J('foot'+q),J('foot'+q,'tail'))
+        s.ey=h.eye('l')[0][1]; s.nk=J('neck01')[1]; s.hp=hp[1]; s.sh=J('upperarm01.L')[1]
+    def w(s,*b): W=s.h.W; z=np.zeros(len(s.h.di)); return sum((W[k][s.h.di] for k in b if k in W),z)
+    def near(s,q,k=6): # veste: pesos do corpo embaixo
+        h=s.h; d,i=h.tree.query(q.p,k=k); w=1/(d+.01)**2; w/=w.sum(1,keepdims=True); q.W={b:(x[h.di[i]]*w).sum(1) for b,x in h.W.items() if np.ndim(x)}; return q
+    def add(s,*q): s.parts+=q; return q[0]
+    # ---- pele: pálida, órbitas e boca negras, veias vêm do shader
+    def skin(s,col,keep=None,cut=.5,socket=(.006,.006,.008),bruise=(.30,.28,.34),eye=None,eyes=(1,-1),esz=.0062):
+        h=s.h; fc=h.v[h.F].mean(1); m=(h.G=='body')&~s.inner; hd=h.fw('head','jaw')>.5; ey,er=h.eye('l'); u=er/.0145; up=unit(V(*h.j('head','tail'))-V(*h.j('head'))); EC=[h.eye(a)[0] for a in 'lr']; sock=np.min([np.linalg.norm(fc-c,axis=1) for c in EC],0)<.0178*u; m&=~sock; m&=hd|(keep(fc,h) if keep else True)
+        for part,red in((m&hd,.12),(m&~hd,cut)):
+            if not part.any(): continue
+            q=h.part(part,col); p,f=q.p,q.t; raw=q.raw; n,W,vi=q.n,q.W,q.vi
+            if red>.02:
+                v,t=fast_simplification.simplify(p.astype('f4'),f.astype('i4'),target_reduction=red,agg=4); i=cKDTree(p).query(v)[1]; q=Part(v,n[i],q.c[i],q.uv[i]*0,t); q.W={k:x[i] for k,x in W.items()}; q.uv2=raw[i]; vi=vi[i]
+            else: q.uv2=raw
+            s.paint(q,vi,socket,bruise); s.add(q)
+        k=(h.G=='body')&s.inner; q=h.part(k,(.012,.004,.006)); q.uv2=np.full((len(q.p),2),-1.); s.add(q)
+        for g,c in(('helper-upper-teeth',(.34,.32,.26)),('helper-lower-teeth',(.30,.28,.22))): q=h.part(None,c,group=g); q.uv2=np.full((len(q.p),2),-1.); s.add(q)
+        for side in(1,-1): # olho: esfera negra; às vezes um ponto de luz no fundo
+            c,r=h.eye('l' if side>0 else 'r'); f=s.fwd(); s.ball(c-f*r*.80,r*1.42,(.0,.0,.0),'head')
+            if eye is not None and side in eyes: s.ball(c+f*r*.50,esz,eye,'head',LIT,6)
+    def fwd(s): a,b=s.h.eye('l')[0],s.h.eye('r')[0]; u=V(*s.h.j('head','tail'))-V(*s.h.j('head')); return unit(np.cross(a-b,u))
+    def paint(s,q,vi,socket,bruise):
+        h=s.h; x,y,z=q.p.T; fr=q.n[:,2]; ec,er=h.eye('l'); G=lambda cx,cy,a,b:np.exp(-((np.abs(x)-cx)/a)**2-((y-cy)/b)**2)*sstep(-.1,.35,fr)*(z>ec[2]-.07); tint=lambda k,c:q.c.__setitem__((slice(None),slice(0,3)),q.c[:,:3]+(V(*c)-q.c[:,:3])*np.clip(k,0,1)[:,None])
+        if y.max()<s.nk: return
+        lip=np.maximum(h.mask('mouth/mouth-upperlip-volume-incr'),h.mask('mouth/mouth-lowerlip-volume-incr'))[vi]; u=er/.0145; br=np.array(bruise)*q.c[:,:3].mean()
+        tint(.75*G(.043*u,ec[1]-.058*u,.014*u,.034*u),br*1.0); tint(1.35*G(ec[0],ec[1]-.006*u,.030*u,.027*u),br*.55); tint(1.7*G(ec[0],ec[1],.0195*u,.0165*u),socket); tint(.55*G(0,ec[1]-.046*u,.012*u,.008*u),br*.5); tint(.9*np.clip(lip*2-.3,0,1),br*.35)
+    def ball(s,c,r,col,bone,uv=-1.,seg=10):
+        th=np.linspace(0,2*np.pi,seg,endpoint=False); ph=np.linspace(.01,np.pi-.01,max(5,seg//2+1)); P=np.stack([np.outer(np.cos(th),np.sin(ph)),np.outer(np.ones(seg),np.cos(ph)),np.outer(np.sin(th),np.sin(ph))],2); q=grid(V(*c)+P*r,np.tile(np.array([*col,1.]),(seg,len(ph),1)),np.zeros((seg,len(ph),2)),True,bone); q.n=P.reshape(-1,3).astype(np.float32); q.uv2=np.full((len(q.p),2),uv); return s.add(q)
+    # ---- pano que cai: suporte do corpo por altura e ângulo, depois dobras e barra rasgada
+    def drape(s,y0,y1,keep,col,nu=72,nv=18,off=.02,fold=.03,fr=11,flare=.10,gap=0.,tear=(.1,1.),hem=.12,ph=0.,dark=.55,hang=.985,cz=0.,top=None,sm=1.3,neck=0.):
+        h=s.h; X=h.dp[keep]-V(0,0,cz); th=np.linspace(gap,2*np.pi-gap,nu,endpoint=gap>0); v=np.linspace(0,1,nv); D=np.stack([np.sin(th),np.cos(th)],1); R=np.zeros((nv,nu)); A=np.arctan2(X[:,0],X[:,2]); pr=X[:,[0,2]]@D.T; dl=np.cos(A[:,None]-th[None])>.45; pr=np.where(dl,pr,-9)
+        for j,k in enumerate(v):
+            y=y0+(y1-y0)*k; m=np.abs(X[:,1]-y)<max(.03,(y0-y1)/nv*.8); R[j]=pr[m].max(0) if m.any() else -9
+        for j in range(nv): R[j]=np.where(R[j]>0,R[j],R[j-1] if j else .05)
+        for j in range(1,nv): R[j]=np.maximum(R[j],R[j-1]*hang)
+        R=gaussian_filter(R,(1.0,sm),mode=('nearest','wrap' if gap==0 else 'nearest')); r=s.rng; ln=1+hem*(np.sin(th*3+ph)*.6+np.sin(th*7+ph*2)*.4)+hem*.6*r.standard_normal(nu); f=.55*np.sin(th*fr+1.4*np.sin(th*2+ph)+ph)+.30*np.sin(th*(fr*2-3)+ph*3)+.15*np.sin(th*(fr*3+2)); P=np.zeros((nu,nv,3)); C=np.zeros((nu,nv,4)); U=np.zeros((nu,nv,2))
+        for j,k in enumerate(v):
+            a=.12+.88*k**.8; q=R[j]+off+flare*k**1.5+fold*a*f*(1+.35*np.sin(k*5+th*2)); q=q*(1-(1-neck)*(1-sstep(0,.16,k))**1.5) if neck else q; y=y0+(y1-y0)*k*(1+(ln-1)*k); y=y+(top(th)*(1-k) if top else 0); P[:,j]=np.c_[np.sin(th)*q,y,np.cos(th)*q+cz-.05*k*k]; sh=dark+(1-dark)*(f*.5+.5); C[:,j]=np.c_[np.outer(sh*(1-.25*k),col),np.zeros(nu)]; U[:,j]=np.c_[th/(2*np.pi)*6,np.full(nu,tear[0]+(tear[1]-tear[0])*k)]
+        q=grid(P,C,U,gap==0); o=(q.n[:,[0,2]]*q.p[:,[0,2]]).sum()
+        if o<0: q.n=-q.n; q.t=q.t[:,::-1]
+        q.uv2=np.full((len(q.p),2),-2.); return s.add(s.near(q))
+    def shell(s,face,off,col,wr=.006,tear=None): # roupa justa: o próprio corpo, afastado e amassado
+        h=s.h; fc=h.v[h.F].mean(1); m=(h.G=='body')&~s.inner&face(fc,h); q=h.part(m,col); v,t=fast_simplification.simplify(q.p.astype('f4'),q.t.astype('i4'),target_reduction=.6,agg=4); i=cKDTree(q.p).query(v)[1]; k=Part(v,q.n[i],q.c[i],np.zeros((len(v),2)),t); k.W={b:x[i] for b,x in q.W.items()}; x,y,z=v.T
+        d=np.sin(y*46+x*21+2*np.sin(x*17+z*9))*.5+.5*np.sin(y*83-x*37+z*40); k.p=(v+k.n*(off+wr*d)[:,None] if np.ndim(off) else v+k.n*(off+wr*d[:,None])).astype(np.float32); k.c[:,:3]*=(.72+.28*d)[:,None]; k.c[:,3]=0; k.uv=np.c_[np.full(len(v),3.5),tear(v) if tear else np.full(len(v),.1)].astype(np.float32); k.uv2=np.full((len(v),2),-2.); return s.add(k)
+    def sleeve(s,col,t0=.12,t1=1.02,r0=.060,r1=.10,drop=.10,tear=(.1,1.),nu=18,nv=12,fold=.014,ph=0.):
+        for a,x in(('.l',1),('.r',-1)):
+            S,E,K=(V(*s.B[b+a][1]) for b in('arm','fore','hand')); c=spline([S,E,K,K+unit(K-E)*.12],60); u=np.linspace(0,1,nv); th=np.linspace(0,2*np.pi,nu,endpoint=False); P=np.zeros((nu,nv,3)); C=np.zeros((nu,nv,4)); U=np.zeros((nu,nv,2)); L=np.linspace(t0,t1,nv)*.86
+            for j,k in enumerate(u):
+                p=c[min(59,int(L[j]*59))]; r=r0+(r1-r0)*k**1.4; f=np.sin(th*5+ph+k*3)*.6+np.sin(th*3-k*4)*.4; q=r+fold*(.4+.6*k)*f; P[:,j]=p+np.c_[np.cos(th)*q,np.zeros(nu)-drop*k*k*(.5-.5*np.sin(th))*(1+.25*np.sin(th*4+ph)),np.sin(th)*q]; C[:,j]=np.c_[np.outer(.62+.38*(f*.5+.5),col)*(1-.2*k),np.zeros(nu)]; U[:,j]=np.c_[th/(2*np.pi)*3,np.full(nu,tear[0]+(tear[1]-tear[0])*k)]
+            q=grid(P,C,U,True); ax=q.p-c[np.argmin(np.linalg.norm(q.p[:,None]-c[None],axis=2),1)]; 
+            if (q.n*ax).sum()<0: q.n=-q.n; q.t=q.t[:,::-1]
+            k=np.repeat(u[None],nu,0).ravel(); el=np.linalg.norm(E-S)/(np.linalg.norm(E-S)+np.linalg.norm(K-E)+.12); w=sstep(el-.12,el+.12,t0*.86+(t1-t0)*.86*k); q.W={'arm'+a:1-w,'fore'+a:w}; q.uv2=np.full((len(q.p),2),-2.); s.add(q)
+    def rag(s,p,l,w,col,out=(0,0,0),bone=None,n=9,side=None):
+        r=s.rng; p=V(*p); o=V(*out); q=strip([p,p+o*.3*l+V(0,-.3*l,0),p+o*.6*l+V(r.normal(0,.03),-.65*l,0),p+o*l+V(r.normal(0,.06),-l,0)],w,col,side if side is not None else (1,0,0),n=n,rng=r,bone=bone); q.uv2=np.full((len(q.p),2),-2.); 
+        if bone is None: s.near(q)
+        return s.add(q)
+    def links(s,pts,r=.030,col=(.16,.16,.19),bone=None,th=.30): # corrente
+        c=spline(pts,200); L=np.r_[0,np.cumsum(np.linalg.norm(np.diff(c,axis=0),axis=1))]; n=max(2,int(L[-1]/(r*1.45))); out=[]
+        for i in range(n):
+            t=(i+.5)/n*L[-1]; k=min(np.searchsorted(L,t),198); p=c[k]; d=unit(c[min(k+1,199)]-c[max(k-1,0)]); a=unit(np.cross(d,V(.31,.2,1))); b=np.cross(d,a); a=a if i%2 else b; a2=np.linspace(0,2*np.pi,9,endpoint=False); b2=np.linspace(0,2*np.pi,5,endpoint=False); nn=np.cross(d,a); P=np.zeros((9,5,3))
+            for j,f in enumerate(b2): o=np.outer(np.cos(a2),d*1.35)+np.outer(np.sin(a2),a*.8); P[:,j]=p+o*r*(1+th*np.cos(f))+nn*r*th*np.sin(f)
+            P=np.concatenate([P,P[:,:1]],1); C=np.tile(np.array([*(np.array(col)*s.rng.uniform(.7,1.3)),1.]),(9,6,1)); q=grid(P,C,np.zeros((9,6,2)),True,bone); q.uv2=np.full((len(q.p),2),-1.)
+            if bone is None:
+                s.near(q,3); k=sum(q.W.pop(b) for b in AR if b in q.W); q.W['upper']=q.W.get('upper',0)+k
+            out.append(q)
+        s.parts+=out
+    def hair(s,n,L,col,curtain=0.,w=(.010,.022),back=.0,lines=(.085,.080,.045,.010,-.02,-.05),spread=.05,nn=11):
+        h=s.h; r=s.rng; dp=h.dp; k=s.h.eye('l')[1]/.0145; cz=s.B['head'][1][2]+.02; th=np.degrees(np.abs(np.arctan2(dp[:,0],dp[:,2]-cz))); ok=(s.w('head')>.5)&(dp[:,1]>s.ey+k*np.interp(th,[0,30,60,80,110,180],lines)); cand=dp[ok]; s.scalp(col,lambda p:sstep(-.004,.012,p[:,1]-s.ey-k*np.interp(np.degrees(np.abs(np.arctan2(p[:,0],p[:,2]-cz))),[0,30,60,80,110,180],lines)))
+        for i in range(n):
+            p,m=h.near(cand[r.integers(len(cand))]); sd=1 if p[0]+r.normal(0,.008)>0 else -1; pts=[p+m*.002]; ns=[m]; pos=p; bk=sstep(.02,-.05,p[2]-cz); cf=r.random()<curtain
+            for _ in range(12):
+                g=V(sd*(.18 if cf else .8)*(1-bk),-1.,(.5 if cf else -.5)*(1-bk)-.1); pos=pos+unit(g-m*(g@m)+1e-4)*.026*k; b,m=h.near(pos); pos=b; pts.append(b+m*.008*k); ns.append(m)
+                if pos[1]<s.ey-(.005 if cf else .03)*k+r.uniform(-.02,.02): break
+            q=pts[-1]; o=unit(V(q[0],0,q[2]-cz)); l=r.uniform(*L); e=min(1,l/.55); pp=r.uniform(0,6.3)
+            for f in(.25,.5,.75,1.): pts.append(q+o*(.03*f+spread*f*f)*e+V((.022*np.sin(pp+f*7)*f**.5+sd*.05*f*f)*e,-l*f,-back*f*f+.016*np.cos(pp+f*6))); ns.append(o)
+            ks=np.linspace(0,len(ns)-1,nn).round().astype(int); c=card(pts,r.uniform(*w)*k,V(*col)*r.uniform(.45,1.1),[ns[j] for j in ks],r,n=nn,bone='head',tip=.45); c.uv2=np.full((len(c.p),2),-1.); c.hair=True; s.add(c)
+    def scalp(s,col,f):
+        for q in s.parts:
+            if q.uv2 is not None and q.W and 'head' in q.W and len(q.p)>600 and q.uv2[:,0].min()>=0: k=(f(q.p)*(q.W['head']>.5)*.8)[:,None]; q.c[:,:3]=q.c[:,:3]*(1-k)+V(*col)*.55*k
+    # ---- correntes de ossos no pano e no cabelo
+    def ring(s,g,up,parts,yt,yb,N,L,share=1.,z0=0.,take=None):
+        X=np.concatenate([q.p for q in parts]); th=np.arctan2(X[:,0],X[:,2]-z0); rd=np.hypot(X[:,0],X[:,2]-z0); u=np.clip((yt-X[:,1])/(yt-yb),0,1)
+        for k in range(N):
+            a=2*np.pi*k/N; nr=np.cos(th-a)>np.cos(np.pi/N*1.3); at=lambda lo,hi,d:(np.median(rd[nr&(u>=lo)&(u<=hi)]) if (nr&(u>=lo)&(u<=hi)).sum()>3 else d); r0=at(0,.3,.14); r1=max(at(.65,1,r0*1.3),r0*.8); A=V(np.sin(a)*r0,yt,z0+np.cos(a)*r0); Z=V(np.sin(a)*r1,yb,z0+np.cos(a)*r1)
+            for j in range(L): s.B[f'c.{g}{k}.{j+1}']=(up if j==0 else f'c.{g}{k}.{j}',A+(Z-A)*j/L,A+(Z-A)*(j+1)/L)
+        for q in parts:
+            th=np.arctan2(q.p[:,0],q.p[:,2]-z0); u=np.clip((yt-q.p[:,1])/(yt-yb),0,1); f=(th/(2*np.pi)*N)%N; i0=f.astype(int)%N; t=sstep(.1,.9,f-np.floor(f)); lv=[sstep(j/L-.02,j/L+.6/L,u) for j in range(L)]+[np.zeros(len(u))]
+            W=q.W if q.W else {q.bone if isinstance(q.bone,str) else up:np.ones(len(u))}; q.W={b:x*(1-lv[0]*share) for b,x in W.items()}
+            for j in range(L):
+                w=share*(lv[j]-lv[j+1])
+                for k in range(N): q.W[f'c.{g}{k}.{j+1}']=w*((i0==k)*(1-t)+((i0+1)%N==k)*t)
+    def save(s,legs=True,jaw=True):
+        for q in s.parts:
+            if q.uv2 is None: q.uv2=np.full((len(q.p),2),-1.)
+            if isinstance(q.bone,str) or q.W is None: continue
+            if not legs: # pernas somem na névoa: o pano inteiro é do quadril
+                for b in('leg.l','leg.r','shin.l','shin.r','foot.l','foot.r'):
+                    if b in q.W: q.W['hips']=q.W.get('hips',0)+q.W.pop(b)
+            q.W={b:np.broadcast_to(x,(len(q.p),)) for b,x in q.W.items() if np.ndim(x) or x}
+        if not legs: s.B={b:x for b,x in s.B.items() if b[:3] not in('leg','shi','foo')}
+        top=max(q.p[:,1].max() for q in s.parts); print('%s altura %.2f olho %.2f'%(s.n,top,s.ey),end=' | '); export(OUT+s.n+'.glb',s.parts,s.B)
+
+AR=('arm.l','arm.r','fore.l','fore.r','hand.l','hand.r','fing.l','fing.r')
+def torso(g,lo=-9,hi=9,arms=.4): return (g.w(*AR)<arms)&(g.h.dp[:,1]>lo)&(g.h.dp[:,1]<hi)
+bare=lambda y:(lambda fc,h:(fc[:,1]>y)|(h.fw(*AR)>.35))
+fore=lambda fc,h:(h.fw('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r')>.5)&(fc[:,1]<h.j('lowerarm01.L')[1]*.35+h.j('wrist.L')[1]*.65)
+def both(*f): return lambda fc,h:np.any([k(fc,h) for k in f],0)
+def mk(sex,age,mus,wgt,**k): # mistura de velho e jovem
+    d={}
+    for a,x in(('young',1-age),('old',age)):
+        if x: d[f'{M}caucasian-{sex}-{a}']=x; d[f'{U_}{sex}-{a}-{mus}muscle-{wgt}weight']=x
+    return d
+
+def observer():
+    """Amortalhado: um lençol fúnebre sobre a cabeça e um único olho que atravessa o pano."""
+    g=Ghost('observer',{**mk('male',.5,'min','min'),**gaunt(1.2)},2.55,jaw=14); h=g.h; c=(.50,.50,.56); g.skin((.40,.41,.47),fore)
+    g.parts=[q for q in g.parts if q.p[:,1].max()<g.nk or q.W and 'fore.l' in q.W and max(q.W['fore.l'])>.5]
+    k=h.dp[:,1]>-1; hd=g.w('head','jaw')>.5; top=h.dp[:,1].max(); cz=.02
+    # capuz do lençol: cai do alto da cabeça, colado ao rosto, com um rasgo no olho
+    q=g.drape(top+.012,g.sh-.05,(g.w(*AR)<.6)&(h.dp[:,1]>g.sh-.25),c,nu=84,nv=30,off=.010,fold=.010,fr=9,flare=.03,tear=(0,.06),hem=.0,cz=cz,hang=.90,sm=1.0); r=np.hypot(q.p[:,0],q.p[:,2]-cz); u=np.clip((top+.012-q.p[:,1])/.10,0,1); s_=np.sqrt(np.clip(1-(1-u)**2,0,1)); q.p[:,0]*=s_; q.p[:,2]=(q.p[:,2]-cz)*s_+cz
+    x,y,z=q.p.T; e=V(0.026,g.ey+.004); d=np.hypot((x-e[0])/1.5,y-e[1])/1.35*(1+.25*np.sin(np.arctan2(y-e[1],x-e[0])*5)); fr_=z>cz; hole=(sstep(.040,.020,d)*fr_)[:,None]; q.c[:,:3]=q.c[:,:3]*(1-hole)+V(.006,.005,.01)*hole; q.p[:,2]-=.022*hole[:,0]
+    m=np.hypot(x/1.0,(y-(g.ey-.105))/1.9); mo=(sstep(.046,.018,m)*fr_)[:,None]; q.c[:,:3]*=1-.85*mo; q.p[:,2]-=.030*mo[:,0]; m2=(np.exp(-((x+.034)/.022)**2-((y-g.ey)/.018)**2)*fr_)[:,None]; q.c[:,:3]*=1-.72*m2; q.p[:,2]-=.014*m2[:,0]
+    zf=q.p[np.argmin(np.hypot(x-e[0],y-e[1])+9*(~fr_)),2]; g.ball((e[0],e[1],zf+.006),.0105,(.50,.18,1.),'head',LIT,10)
+    a=g.drape(g.sh+.100,.10,(g.w('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r')<.3)&(h.dp[:,1]<g.sh+.09),c,nu=84,nv=22,off=.022,fold=.034,fr=10,flare=.10,tear=(.0,1.),hem=.16,ph=1,neck=.42); b=g.drape(g.sh+.085,.62,(g.w('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r')<.3)&(h.dp[:,1]<g.sh+.05),V(*c)*.82,nu=60,nv=14,off=.045,fold=.04,fr=7,flare=.10,tear=(.12,1.1),hem=.3,ph=2,neck=.5)
+    for s in(1,-1):
+        for i in range(5): t=g.rng.uniform(.1,1); A,E=V(*g.B['arm.l'][1]),V(*g.B['hand.l'][1]); g.rag((A*(1-t)+E*t)*V(s,1,1)+V(0,.03,0),g.rng.uniform(.35,.7),g.rng.uniform(.03,.06),c,(s*.1,0,-.25))
+        for k in range(3): y=1.05-.0; 
+    for i in range(3): # cordas que prendem a mortalha
+        y=g.sh-.18-.24*i; t=np.linspace(0,2*np.pi,15); pts=[]; 
+        for x in t: d=V(np.sin(x),0,np.cos(x)); X=np.r_[a.p,b.p]; n=np.abs(X[:,1]-y)<.07; pts.append(V(0,y+.03*np.sin(x*2+i),0)+d*(float((X[n]@d).max())+.006))
+        g.add(g.near(tube(pts,.013,.013,(.20,.18,.15),n=30,m=5)))
+    g.ring('sk','hips',[a,b],g.hp+.02,.12,8,2); g.save(False)
+
+def bruxa():
+    """Enforcada: velha de camisola, corda no pescoço, cabelo branco solto."""
+    def P(h,P): P['neck02']=about((0,0,1),9); P['head']=about((0,0,1),10)
+    g=Ghost('bruxa',{**mk('female',1.,'min','min'),**gaunt(1.15),**face(1.1),'nose/nose-hump-incr':.8},2.12,jaw=9,pose=P); h=g.h; c=(.40,.44,.42); g.skin((.42,.45,.43),both(bare(g.sh-.05),fore),bruise=(.24,.30,.27))
+    g.shell(lambda fc,h:(fc[:,1]>g.hp+.05)&(fc[:,1]<g.sh+.028)&(h.fw('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r')<.1),.012,c,.006,lambda p:np.clip(.3+.5*sstep(g.sh-.03,g.sh+.03,p[:,1]),0,1)); a=g.drape(g.sh-.20,.05,torso(g,.5,g.sh-.1),c,nu=84,nv=22,off=.018,fold=.036,fr=12,flare=.17,hem=.16); b=g.drape(g.hp+.14,.45,torso(g,.5,g.sh-.1),V(*c)*.8,nu=72,nv=12,off=.035,fold=.035,fr=9,flare=.14,tear=(.2,1.1),hem=.35,ph=2)
+    g.sleeve(c,r0=.062,r1=.125,drop=.22,tear=(.05,1.05)); g.hair(150,(.45,.85),(.58,.60,.58),curtain=.22,spread=.12); rc=(.30,.25,.17); nk=V(*g.B['head'][1]); R=.062
+    for k in range(3): g.add(g.near(tube([nk+V(np.sin(t)*R*1.05,-.012+.021*k-.016*np.cos(t),np.cos(t)*R*1.12+.004) for t in np.linspace(0,2*np.pi,13)],.0115,.0115,rc,n=26,m=6)))
+    k0=nk+V(R*.9,.02,-.045); tp=[k0+V(.02,-.02,0),k0+V(.05,.06,-.03),k0+V(.10,-.03,-.06),k0+V(.11,-.35,-.05),k0+V(.10,-.75,.0)]; g.ball(k0,.026,rc,'upper'); q=tube(tp,.0125,.011,rc,n=26,m=6,bone='upper'); g.add(q); g.rag(tp[-1],.16,.014,rc,bone='upper')
+    hp=[q for q in g.parts if getattr(q,'hair',0)]; g.ring('sk','hips',[a,b],g.hp+.02,.08,8,2); g.ring('vl','head',hp,g.ey-.03,g.ey-.85,6,2,1.,-.02); g.save(False)
+
+def hood(g,col,r=1.,deep=.05,drop=.16):
+    h=g.h; c=V(*g.B['head'][1]); k=h.eye('l')[1]/.0145; ce=V(0,g.ey+.012*k,c[2]+.008); nu,nv=36,16; P=np.zeros((nu,nv,3)); C=np.zeros((nu,nv,4)); U=np.zeros((nu,nv,2)) # u: volta da nuca à testa; v: da borda para trás
+    for i in range(nu):
+        t=-np.pi*.80+2*np.pi*.80*i/(nu-1) # ângulo em torno do rosto, 0 = topo
+        for j in range(nv):
+            v=j/(nv-1); f=np.cos(v*np.pi*.5); z=.135*k*r*(f**.8)+deep*(1-v)**4-.115*k*v; rr=(.122*k*r)*(np.sin(np.clip(.52+v*.55,0,1)*np.pi*.5) if v<.85 else np.sin(.9*np.pi*.5)*(1-v)/.15); rr*=1+.05*np.sin(t*9+v*4)*(1-v*.5); y=np.cos(t)*rr*1.22; x=np.sin(t)*rr
+            if np.cos(t)<0: y-=drop*k*(-np.cos(t))**1.5*(1-.3*v); x*=1+.35*(-np.cos(t))
+            P[i,j]=ce+V(x,y,z-.02*k*(np.cos(t)<0)); sh=.55+.45*(np.sin(t*9+v*4)*.5+.5); C[i,j]=[*(np.array(col)*sh),0]; U[i,j]=[3.5,.25*(1-v)]
+    q=grid(P,C,U,False,'head'); ax=q.p-ce
+    if (q.n*ax).sum()<0: q.n=-q.n; q.t=q.t[:,::-1]
+    w=sstep(g.ey-.10*k,g.ey-.24*k,q.p[:,1]); q.W={'head':1-w,'upper':w}; q.uv2=np.full((len(q.p),2),-2.); return g.add(q)
+
+def ceifador():
+    """Ceifeiro: rosto de cadáver no fundo do capuz, trapos negros que viram fumaça."""
+    g=Ghost('ceifador',{**mk('male',1.,'min','min'),**gaunt(1.6),**face(.9,.2)},2.42,jaw=12); h=g.h; c=(.085,.080,.105); g.skin((.46,.45,.47),fore,eye=(.75,.35,1.),bruise=(.18,.16,.2))
+    hood(g,c,1.04,.06); g.shell(lambda fc,h:(fc[:,1]>g.hp+.05)&(fc[:,1]<g.sh+.07)&(h.fw('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r')<.1),.022,c,.008); a=g.drape(g.sh-.16,.02,torso(g,.5,g.sh-.1),c,nu=84,nv=22,off=.03,fold=.045,fr=10,flare=.20,hem=.22); b=g.drape(g.sh+.05,.75,g.w('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r')<.2,V(*c)*1.25,nu=72,nv=14,off=.035,fold=.04,fr=8,flare=.12,tear=(.12,1.1),hem=.4,ph=2,gap=.35)
+    g.sleeve(c,r0=.08,r1=.16,drop=.34,tear=(.05,1.05),fold=.02)
+    for i in range(16): t=g.rng.uniform(0,6.28); d=V(np.sin(t),0,np.cos(t)); g.rag(d*V(.24,0,.17)+V(0,g.rng.uniform(g.hp-.1,g.sh-.1),0),g.rng.uniform(.6,1.1),g.rng.uniform(.03,.07),c,d*.35,side=(np.cos(t),0,-np.sin(t)))
+    H=V(*g.B['hand.r'][1]); H=H+V(0,-.07,.035); wd=(.14,.11,.09); g.add(tube([H+V(.01,-1.05,0),H+V(-.015,-.4,0),H+V(.01,.4,0),H+V(-.01,1.30,0)],.019,.015,wd,n=18,m=7,bone='hand.r')); top=H+V(-.01,1.27,0); n=18; P=np.zeros((5,n,3)); C=np.zeros((5,n,4)) # lâmina em arco para a frente
+    for j in range(n):
+        k=j/(n-1); ce=top+V(0,.05+.20*np.sin(k*np.pi*.62)-.30*k*k,.02+.95*k); w=.085*(1-k)**.7+.003; dn=unit(V(0,-1,-.35-.6*k))
+        for i,(u,o) in enumerate(((0,0),(.35,.010),(1,0),(.35,-.010),(0,0))): P[i,j]=ce+dn*w*u*1.6+V(o*(1-k),0,0); C[i,j]=[*(V(.30,.30,.36)*(.55+.9*u)),1]
+    q=grid(P,C,np.zeros((5,n,2)),False,'hand.r'); q.uv2=np.full((len(q.p),2),-1.); g.add(q); g.ball(top,.034,wd,'hand.r'); g.ring('sk','hips',[a,b],g.hp+.02,.06,8,2); g.save(False)
+
+def carcereiro():
+    """Acorrentado: o preso que virou guarda. Grilhões, correntes no peito e gaiola de ferro na cabeça."""
+    g=Ghost('carcereiro',{**mk('male',.45,'max','average'),**gaunt(.7),**face(1.0,.5),'torso/torso-scale-horiz-incr':.5},2.34,jaw=9); h=g.h; c=(.26,.26,.30); g.skin((.36,.37,.43),both(bare(g.hp-.05)),bruise=(.26,.22,.30)); tr=lambda p:np.clip(.55+.3*np.sin(p[:,0]*16+p[:,1]*9)+.4*sstep(g.hp+.45,g.sh,p[:,1]),0,1)
+    g.shell(lambda fc,h:(fc[:,1]>g.hp-.06)&(fc[:,1]<g.sh+.02)&(h.fw(*AR)<.35),.014,c,.007,tr); a=g.drape(g.hp+.10,.10,torso(g,.3,g.hp+.2),c,nu=72,nv=16,off=.022,fold=.03,fr=9,flare=.08,hem=.25,tear=(.1,1.05)); ir=(.13,.13,.155)
+    def wrap(y0,y1,tu,x0,off=.03):
+        pts=[]
+        for t in np.linspace(0,1,int(14*tu)): a_=x0+t*tu*2*np.pi; y=y0+(y1-y0)*t; d=V(np.sin(a_),0,np.cos(a_)); m=(np.abs(h.dp[:,1]-y)<.03)&(g.w(*AR)<.4); pts.append(V(0,y,0)+d*(float((h.dp[m]@d).max())+off))
+        g.links(pts,.032,ir)
+    wrap(g.sh-.02,g.hp+.12,1.5,.5); wrap(g.sh-.10,g.hp+.0,1.5,3.6,.036)
+    for s,b in((1,'.l'),(-1,'.r')): # grilhões com pontas soltas
+        K=V(*g.B['hand'+b][1]); 
+        for r_ in(.040,.047,.047,.040): pass
+        th=np.linspace(0,2*np.pi,13); P=np.stack([np.stack([K[0]+np.cos(th)*r_,np.full(13,K[1]+.045+y_),K[2]+np.sin(th)*r_],1) for r_,y_ in((.046,-.03),(.056,-.028),(.056,.028),(.046,.03))],1); q=grid(P,np.tile(np.array([*ir,1.]),(13,4,1)),np.zeros((13,4,2)),False,'fore'+b); q.n=-q.n if (q.n*(q.p-K)*V(1,0,1)).sum()<0 else q.n; g.add(q); g.links([K+V(s*.05,.03,0),K+V(s*.09,-.20,.02),K+V(s*.07,-.50,-.02),K+V(s*.10,-.85,.03)],.027,ir,'fore'+b)
+    c0=V(0,g.ey-.015,V(*g.B['head'][1])[2]+.018); k=h.eye('l')[1]/.0145; bar=lambda pts,r=.0055:g.add(tube(pts,r,r,V(*ir)*1.1,n=22,m=5,bone='head'))
+    for y,r_ in((.10,.088),(.03,.120),(-.055,.116),(-.125,.098)): bar([c0+V(np.sin(t)*r_,y,np.cos(t)*r_*1.18)*k for t in np.linspace(0,2*np.pi,17)],.0065)
+    for i in range(8): t=2*np.pi*(i+.5)/8; d=V(np.sin(t),0,np.cos(t)*1.18); bar([c0+(d*r_+V(0,y,0))*k for y,r_ in((.145,.01),(.10,.088),(.03,.120),(-.055,.116),(-.125,.098))])
+    g.ring('sk','hips',[a],g.hp,.12,8,2); g.save(False)
+
+def necromante():
+    """Padre sem nome: batina negra, estola manchada, barba rala; reza pelos mortos errados."""
+    g=Ghost('necromante',{**mk('male',1.,'min','min'),**gaunt(1.3),**face(.9)},2.40,jaw=8); h=g.h; c=(.060,.066,.080); g.skin((.46,.47,.46),both(bare(g.nk-.01),fore),eye=(.35,1.,.75),esz=.005)
+    low=g.w('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r'); g.shell(lambda fc,h:(fc[:,1]>g.hp+.05)&(fc[:,1]<g.nk+.035)&(h.fw('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r')<.1)&(h.fw('head','jaw')<.5),.014,c,.004); a=g.drape(g.sh-.18,.02,torso(g,.5,g.sh-.1),c,nu=84,nv=22,off=.020,fold=.034,fr=12,flare=.16,hem=.10,dark=.4); g.sleeve(c,r0=.066,r1=.13,drop=.22,tear=(.0,.9))
+    nk=V(*g.B['head'][1]); g.add(g.near(tube([V(np.sin(t)*.060,g.nk+.030+.008*np.cos(t),nk[2]-.012+np.cos(t)*.066) for t in np.linspace(0,2*np.pi,15)],.014,.014,(.62,.62,.60),n=28,m=6))) # colarinho
+    wh=(.50,.49,.44)
+    for s in(1,-1): # estola que desce pela frente, com cruzes
+        pts=[]
+        for y in np.linspace(g.sh+.05,.55,10): p,n=h.near(V(s*(.085+.01*np.sin(y*5)),max(y,g.hp),.3)); z=max(p[2]+.030,.0) if y>g.hp else float(pts[-1][2])+.012; pts.append(V(s*.080,y,z+.012))
+        pts=[V(s*.065,g.sh+.075,-.045)]+pts; q=strip(pts,.046,wh,(1,0,0),n=26,m=4,cup=.08,rng=None,tip=1.,uv0=0); q.uv[:,1]*=.5; q.uv[:,0]=3.5; q.uv2=np.full((len(q.p),2),-2.); g.add(g.near(q)); stl=q
+        for y in(g.sh-.13,g.hp-.18):
+            i=np.argmin(np.abs(q.p[:,1]-y)); z=q.p[np.abs(q.p[:,1]-y)<.05][:,2].max()+.006
+            for w_,t_ in((.010,.045),(.030,.010)):
+                P=np.array([[[s*.080-w_,y-t_+(.014 if w_>.02 else 0),z],[s*.080-w_,y+t_+(.014 if w_>.02 else 0),z]],[[s*.080+w_,y-t_+(.014 if w_>.02 else 0),z],[s*.080+w_,y+t_+(.014 if w_>.02 else 0),z]]]); k=grid(P,np.tile(np.array([.22,.03,.03,1.]),(2,2,1)),np.zeros((2,2,2)),False); k.n[:]=V(0,0,1); g.add(g.near(k))
+        g.sto=getattr(g,'sto',[])+[q]
+    g.hair(60,(.16,.34),(.60,.60,.58),lines=(.4,.4,.06,.02,-.02,-.05),w=(.008,.016),spread=.06)
+    ch=h.j('jaw','tail') # barba
+    for i in range(34): x=g.rng.uniform(-.045,.045); p,n=h.near(V(x,ch[1]+.004+abs(x)*.55,ch[2]+.02)); l=g.rng.uniform(.14,.30)*(1-abs(x)*7); q=card([p,p+V(x*.1,-.3*l,.018),p+V(x*.15,-.65*l,.012),p+V(x*.1,-l,-.01)],g.rng.uniform(.007,.013),V(.58,.58,.56)*g.rng.uniform(.5,1.1),[V(0,0,1)]*2,g.rng,n=7,bone='jaw',tip=.3); q.uv2=np.full((len(q.p),2),-1.); g.add(q)
+    g.ring('sk','hips',[a]+g.sto,g.hp+.02,.06,8,2); g.save(False)
+
+def imitador():
+    """Eco do caçador: o seu casaco, a sua postura, e um rosto que não deu certo."""
+    g=Ghost('imitador',{**mk('male',.4,'average','average'),**gaunt(1.),**face(1.45,.2)},1.92,jaw=12); h=g.h; c=(.17,.18,.22); g.skin((.44,.45,.50),both(bare(g.nk-.07),fore),socket=(.003,.002,.005))
+    nf=lambda fc,h:h.fw('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r')<.1; g.shell(lambda fc,h:(fc[:,1]>g.hp-.1)&(fc[:,1]<g.nk+.01)&nf(fc,h)&(h.fw('head','jaw')<.5),.012,(.10,.10,.13),.004); g.shell(lambda fc,h:(fc[:,1]<g.hp+.02)&(fc[:,1]>.12)&(h.fw(*AR)<.2),.016,(.085,.09,.12),.006,lambda p:np.clip(1-p[:,1]*2,0,1))
+    a=g.drape(g.sh+.055,.42,(g.w('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r','head','jaw')<.2)&(h.dp[:,1]<g.sh+.06)&(g.w('arm.l','arm.r')<.75),c,nu=66,nv=18,off=.022,fold=.022,fr=8,flare=.13,gap=.40,hem=.10,tear=(.0,.95),hang=.97); g.sleeve(c,r0=.066,r1=.060,drop=.0,t1=.90,tear=(.0,.45),fold=.008)
+    nk=V(*g.B['head'][1]); P=np.zeros((22,4,3)) # gola alta
+    for i in range(22):
+        t=.5+(2*np.pi-1.)*i/21
+        for j in range(4): k=j/3; r_=.088+.040*k; P[i,j]=V(np.sin(t)*r_,g.nk-.005+.085*k+.01*np.cos(t),nk[2]-.01+np.cos(t)*r_*1.1)
+    q=grid(P,np.tile(np.array([*c,0.]),(22,4,1)),np.full((22,4,2),.1),False,'upper'); q.uv[:,0]=3.5; q.uv2=np.full((len(q.p),2),-2.); q.n=-q.n if (q.n*(q.p-nk)*V(1,0,1)).sum()<0 else q.n; g.add(q)
+    g.hair(80,(.03,.09),(.10,.10,.13),w=(.010,.018),spread=.02,nn=8); F=V(*g.B['fore.l'][1])*.45+V(*g.B['hand.l'][1])*.55; g.ball(F+V(.045,0,.03),.018,(.85,.30,1.),'fore.l',LIT,8); g.ring('sk','hips',[a],g.hp+.02,.40,8,2); g.save(True)
+
+def rastejante():
+    """Quebrada: a moça que caiu da escada. Anda de quatro, cabelo negro cobrindo o rosto."""
+    def P(h,P):
+        P['root']=about((1,0,0),72); P['spine03']=about((1,0,0),10); P['spine01']=about((1,0,0),-6)
+        for b,d in(('neck01',-22),('neck02',-26),('head',-34)): P[b]=about((1,0,0),d)
+        for q,x in(('.L',1),('.R',-1)):
+            P['upperarm01'+q]=((x*.80,.28,.34),'lowerarm01'+q); P['lowerarm01'+q]=((x*.10,-.97,.22),'wrist'+q); P['wrist'+q]=((x*.35,-.42,.84),'finger3-1'+q)
+            P['upperleg01'+q]=((x*.66,.42,.30),'lowerleg01'+q); P['lowerleg01'+q]=((x*.16,-.95,-.34),'foot'+q); P['foot'+q]=((x*.3,-.55,.75),'toe1-1'+q)
+    g=Ghost('rastejante',{**mk('female',.15,'min','min'),**gaunt(1.1),**face(1.1),'neck/neck-scale-vert-incr':.9},1.86,jaw=12,pose=P); h=g.h; lo=h.v[isb(h)].min(0); hi=h.v[isb(h)].max(0); d0=V(0,lo[1],(lo[2]+hi[2])/2-.15); h.v-=d0; h.dense(); J=h.j; mid=lambda b:V(0,*J(b)[1:])
+    for a,q in(('.l','.L'),('.r','.R')): # braços e pernas são quatro patas
+        for o,n in(('arm','leg1'),('fore','shin1'),('hand','foot1'),('leg','leg3'),('shin','shin3'),('foot','foot3')): h.W[n+a]=h.W.pop(o+a)
+        h.W['foot1'+a]=h.W['foot1'+a]+h.W.pop('fing'+a)
+    h.W['chest']=h.W['chest']+h.W.pop('upper'); hz=mid('spine05'); g.ey=h.eye('l')[0][1]
+    B=g.B={'root':(None,(0,0,0),(0,.3,0)),'hips':('root',hz,mid('spine03')),'chest':('hips',mid('spine03'),mid('neck01')),'head':('chest',mid('neck02'),J('head','tail')),'jaw':('head',J('jaw'),J('jaw','tail'))}
+    for a,q in(('.l','.L'),('.r','.R')): B['leg1'+a]=('chest',J('upperarm01'+q),J('lowerarm01'+q)); B['shin1'+a]=('leg1'+a,J('lowerarm01'+q),J('wrist'+q)); B['foot1'+a]=('shin1'+a,J('wrist'+q),J('finger3-1'+q)); B['leg3'+a]=('hips',J('upperleg01'+q),J('lowerleg01'+q)); B['shin3'+a]=('leg3'+a,J('lowerleg01'+q),J('foot'+q)); B['foot3'+a]=('shin3'+a,J('foot'+q),J('foot'+q,'tail'))
+    g.nk=-9; print('rosto z',round(float(h.eye('l')[0][2]),2)); c=(.46,.47,.48); g.skin((.44,.45,.46),None,cut=.45); tr=lambda fc,h:(h.fw('chest','hips')>.45)|(h.fw('leg3.l','leg3.r')>.5); g.shell(tr,.014,c,.008,lambda p:np.clip(.15+.5*sstep(.25,.45,np.abs(p[:,0])),0,1))
+    for i in range(34): # a camisola pende do ventre e dos lados
+        t=g.rng.uniform(0,1); s=g.rng.choice([-1,1]); z=g.B['hips'][1][2]-.12+t*(g.B['chest'][2][2]-g.B['hips'][1][2]+.10); p,n=h.near(V(s*g.rng.uniform(.05,.16),hz[1]-.12,z)); g.rag(p-V(0,0,0)+n*.012,g.rng.uniform(.25,.55),g.rng.uniform(.05,.10),c,(s*.12,0,-.12),side=(.3,0,1))
+    dp=h.dp; hw=g.w('head')>.6; ht=V(*g.B['head'][1]); ctr=dp[hw].mean(0); fwd=unit((h.eye('l')[0]+h.eye('r')[0])/2-ctr); upv=unit(V(0,1,0)-fwd*fwd[1]); d=unit_rows(dp-ctr); cand=dp[hw&(((d@fwd)<.55)|((d@upv)>.42))&((d@upv)>-.45)]
+    for i in range(210): # cai do alto do crânio até o chão, metade sobre o rosto
+        p,m=h.near(cand[g.rng.integers(len(cand))]); pos=p; pts=[p+m*.003]; ns=[m]; cf=g.rng.random()<.55; sd=np.sign(p[0]+g.rng.normal(0,.02)) or 1
+        for _ in range(12):
+            a=(fwd*(1.1 if cf else .1)+V(sd*(.25 if cf else .9),-.9,0)); pos=pos+unit(a-m*(a@m)+1e-4)*.026; b,m=h.near(pos); pos=b; pts.append(b+m*.012); ns.append(m)
+            if m[1]<.05 and ((b-ctr)@fwd>.045 or not cf): break
+        q=pts[-1]; o=unit(V(q[0]-ctr[0],0,q[2]-ctr[2])); l=min(g.rng.uniform(.45,.95),q[1]-.02)
+        for f in(.25,.5,.75,1.): pts.append(q+o*(.035*f)+V(.03*np.sin(i+f*6)*f**.5,-l*f,.012*np.cos(i+f*5))); ns.append(o)
+        ks=np.linspace(0,len(ns)-1,11).round().astype(int); k=card(pts,g.rng.uniform(.012,.024),V(.050,.048,.060)*g.rng.uniform(.5,1.5),[ns[j] for j in ks],g.rng,n=11,bone='head',tip=.5); k.uv2=np.full((len(k.p),2),-1.); k.hair=True; g.add(k)
+    g.scalp(V(.06,.058,.07),lambda p:np.maximum(1-sstep(.5,.66,unit_rows(p-ctr)@fwd),sstep(.34,.44,unit_rows(p-ctr)@upv)))
+    hp=[q for q in g.parts if getattr(q,'hair',0)]; g.ring('vl','head',hp,ctr[1]-.02,.05,6,2,1.,float(ctr[2])); g.save(True)
+def isb(h): return np.unique(h.F[h.G=='body'])
+def unit_rows(a): return a/(np.linalg.norm(a,axis=1,keepdims=True)+1e-9)
+
+def devorador():
+    """Faminto: morreu com fome trancado na despensa. A boca não para de abrir."""
+    T={**mk('male',.6,'min','max'),**face(2.0,1.),'stomach/stomach-pregnant-incr':.9,'mouth/mouth-scale-horiz-incr':1.}
+    for q in 'lr': T.update({f'eyes/{q}-eye-scale-incr':.3,f'eyes/{q}-eye-push1-in':.8,f'cheek/{q}-cheek-inner-decr':1.,f'armslegs/{q}-hand-fingers-length-incr':1.})
+    g=Ghost('devorador',T,2.30,jaw=30); h=g.h; c=(.36,.38,.44)
+    # a mandíbula desce e a boca vira um poço
+    jw=h.W['jaw']; m=h.v; jy=float(h.j('jaw')[1]); m[:,1]-=.155*jw**.8; m[:,2]-=.012*jw; h.dense(); g.skin((.40,.43,.49),both(bare(g.sh-.06),fore),cut=.5,bruise=(.22,.24,.34));
+    low=('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r'); g.shell(lambda fc,h:(fc[:,1]>g.hp-.05)&(fc[:,1]<g.sh+.035)&(h.fw(*low)<.1)&(h.fw('head','jaw')<.5),.018,c,.008,lambda p:np.clip(.2+.6*sstep(g.sh-.02,g.sh+.03,p[:,1]),0,1)); a=g.drape(g.sh-.22,.08,torso(g,.5,g.sh-.1),c,nu=84,nv=20,off=.022,fold=.034,fr=11,flare=.08,hem=.16,dark=.45); g.sleeve(c,r0=.095,r1=.14,drop=.16,tear=(.05,1.05),fold=.02,t1=.85)
+    q=a; x,y,z=q.p.T; st=np.exp(-(x/.11)**2-((y-g.sh+.35)/.28)**2)*(z>0)*(.6+.4*np.sin(x*50+y*31)); q.c[:,:3]=q.c[:,:3]*(1-.75*st[:,None])+V(.05,.05,.09)*.75*st[:,None]
+    g.hair(46,(.06,.24),(.16,.17,.21),w=(.006,.012),spread=.03,nn=8); g.ring('sk','hips',[a],g.hp+.02,.10,8,2); g.save(False)
+
+def infernal():
+    """Queimada viva: o incêndio da ala leste. Carvão com brasa nas rachaduras e fumaça no lugar do cabelo."""
+    g=Ghost('infernal',{**mk('female',.6,'average','min'),**gaunt(1.4),**face(1.5)},2.22,jaw=16); h=g.h; g.skin((.075,.062,.060),None,cut=.5,socket=(.9,.22,.03),bruise=(.3,.2,.16),eye=(1.,.55,.15),esz=.0085)
+    c=(.060,.048,.046); g.shell(lambda fc,h:(fc[:,1]>g.hp-.05)&(fc[:,1]<g.sh-.02)&(h.fw(*AR)<.25),.014,c,.008,lambda p:np.clip(.45+.35*np.sin(p[:,0]*19+p[:,1]*13)+.25*sstep(g.hp+.3,g.sh,p[:,1]),0,1)); a=g.drape(g.hp+.12,.25,torso(g,.3,g.hp+.2),c,nu=80,nv=18,off=.022,fold=.040,fr=11,flare=.16,hem=.35,tear=(.15,1.15))
+    for i in range(14): t=g.rng.uniform(0,6.28); d=V(np.sin(t),0,np.cos(t)); g.rag(d*V(.16,0,.13)+V(0,g.rng.uniform(g.hp,g.hp+.3),0),g.rng.uniform(.3,.7),g.rng.uniform(.03,.06),c,d*.4,side=(np.cos(t),0,-np.sin(t)))
+    g.hair(40,(.05,.20),(.05,.04,.04),w=(.005,.010),spread=.03,nn=8); g.ring('sk','hips',[a],g.hp+.02,.22,8,2); g.save(True)
+
+if __name__=='__main__':
+    for k in sys.argv[1:] or ['observer','bruxa','ceifador','carcereiro','necromante','imitador','rastejante','devorador','infernal']: globals()[k]()

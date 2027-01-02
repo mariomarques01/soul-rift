@@ -1,15 +1,15 @@
 class_name Gait extends RefCounted
-## Locomoção por cima das poses: passos com o pé plantado, voo inclinado, seis patas e tecido com inércia.
+## Locomoção por cima das poses: passos com o pé plantado, voo inclinado, de quatro e tecido com inércia.
 ## Tudo sai do deslocamento real do corpo, então nada desliza quando o fantasma muda de velocidade.
 
 signal stepped(heavy: float)
 ## modo | crouch: joelho dobrado | bob: sobe e desce | sway: joga o peso | roll: quadril | lift: altura do pé | arm: balanço | lean: corre inclinado | cad: tamanho da passada
 const STYLE := {
 	crianca = { m = "walk", crouch = .03, bob = .050, sway = .035, roll = 7.0, lift = .22, arm = 30.0, lean = 12.0, cad = 1.10, w = .3 },
-	carcereiro = { m = "walk", crouch = .05, bob = .035, sway = .085, roll = 6.0, lift = .13, arm = 15.0, lean = 7.0, cad = .92, w = 1.0 },
+	carcereiro = { m = "fly", lean = 4.5, bank = 4.0, hov = .04, arm = 3.0 },
 	imitador = { m = "walk", crouch = .10, bob = .030, sway = .030, roll = 5.0, lift = .15, arm = 27.0, lean = 15.0, cad = 1.10, w = .4 },
-	devorador = { m = "walk", crouch = .12, bob = .045, sway = .110, roll = 8.0, lift = .17, arm = 20.0, lean = 9.0, cad = .88, w = 1.2 },
-	infernal = { m = "walk", crouch = .07, bob = .040, sway = .060, roll = 6.0, lift = .17, arm = 24.0, lean = 16.0, cad = 1.05, w = .9 },
+	devorador = { m = "fly", lean = 4.0, bank = 3.5, hov = .05, arm = 3.0 },
+	infernal = { m = "fly", lean = 6.0, bank = 5.0, hov = .05, arm = 4.0 },
 	sem_rosto = { m = "fly", lean = 4.2, bank = 3.0, hov = .03, arm = 6.0 },
 	bruxa = { m = "fly", lean = 6.5, bank = 6.5, hov = .07, arm = 4.0 },
 	ceifador = { m = "fly", lean = 6.5, bank = 5.0, hov = .05, arm = 4.5 },
@@ -46,12 +46,12 @@ var rest := {}            # posição de cada osso em relação ao pai
 var legs := []            # {leg, shin, foot, o: quadril→coxa, a: coxa, b: canela, f: pé no modelo, n: nome}
 var chains := []          # {par, at, bones, seg, p, q, side}
 var sz := 1.0
-var staff := false         # segura cajado ou foice na mão direita: fica de pé
+var staff := false         # segura a foice na mão direita: fica de pé
 
 func _init(m: SpectreModel, k: String) -> void:
 	s = m; sk = m.skel; c = STYLE[k]; mode = c.m; hips = s.bones.hips
 	for b in s.bones: rest[b] = sk.get_bone_rest(s.bones[b]).origin
-	for n in (["1.l", "2.r", "3.l", "1.r", "2.l", "3.r"] if mode == "crawl" else [".l", ".r"]):
+	for n in (["1.l", "3.r", "1.r", "3.l"] if mode == "crawl" else [".l", ".r"]):
 		if not s.bones.has("foot" + n): continue
 		var o: Vector3 = rest["leg" + n]; var a: Vector3 = rest["shin" + n]; var b: Vector3 = rest["foot" + n]
 		legs.append({ leg = s.bones["leg" + n], shin = s.bones["shin" + n], foot = s.bones["foot" + n], o = o, a = a, b = b, f = rest.hips + o + a + b, n = n, e = Vector3.ZERO, w = Vector3.INF, from = Vector3.ZERO, u = 1.0 })
@@ -62,7 +62,7 @@ func _init(m: SpectreModel, k: String) -> void:
 		var seg: Vector3 = rest[n.trim_suffix("1") + "2"]; var p := []; var q := []; for j in bs.size(): p.append(Vector3.ZERO); q.append(Vector3.ZERO)
 		chains.append({ par = sk.get_bone_parent(bs[0]), at = rest[n], bones = bs, seg = seg, len = seg.length(), p = p, q = q, g = n.substr(2, 2), side = Vector3(rest[n].x, 0, rest[n].z).normalized(), n = float(chains.size()), fresh = true })
 	for n in s.bones.keys(): if n.begins_with("c."): s.bones.erase(n) # o tecido não entra nas molas das poses
-	sz = rest.hips.y; staff = k in ["bruxa", "ceifador"]
+	sz = rest.hips.y; staff = k == "ceifador"
 
 static func has(k: String) -> bool: return STYLE.has(k)
 
@@ -152,21 +152,21 @@ func _steps(hq: Quaternion, hp: Vector3) -> void:
 			var j: Vector3 = hp + hq * (l.o as Vector3); var e := j + Vector3(l.f.x - j.x, -L * (.90 - .10 * i), -clampf(lv.z * .05, -.3, .5) * L - .08 * L) + Vector3(.10 * cos(t * 7 + i), .16 * maxf(0, sin(t * 11 + i * 2.4)), .30 * sin(t * 9 + i * PI)) * kick * L; g = g.lerp(e, air); fq = fq.slerp(Quaternion(Vector3.RIGHT, .7), air)
 		_ik(l, hq, hp, g, Vector3(sd * .22, 0, 1), fq)
 
-## Aranha: cada pata fica presa a um ponto do chão e só sai quando ficou para trás; três de cada vez.
+## De quatro: cada mão e pé fica preso a um ponto do chão e só sai quando ficou para trás; em diagonal, dois de cada vez.
 func _paws(dt: float, hq: Quaternion, hp: Vector3) -> void:
 	var g := s.get_global_transform_interpolated() if s.is_inside_tree() else s.transform; var inv := g.affine_inverse(); var v := vel.length(); var dur := clampf(.30 / maxf(v, .1), .075, .20); var fl := Vector3(vel.x, 0, vel.z)
-	var busy := [false, false]; for i in legs.size(): if legs[i].u < 1: busy[i / 3] = true
+	var busy := [false, false]; for i in legs.size(): if legs[i].u < 1: busy[i / 2] = true
 	var far := [0.0, 0.0]
 	for i in legs.size():
 		var l: Dictionary = legs[i]; var hm: Vector3 = g * (l.f as Vector3); if l.w == Vector3.INF or l.w.distance_to(hm) > 1.6: l.w = hm; l.u = 1.0
-		if l.u >= 1: far[i / 3] = maxf(far[i / 3], l.w.distance_to(hm + fl * dur * .5))
+		if l.u >= 1: far[i / 2] = maxf(far[i / 2], l.w.distance_to(hm + fl * dur * .5))
 	var who := 0 if far[0] > far[1] else 1; var lim := .16 + .05 * minf(v, 4)
-	if not busy[0] and not busy[1] and far[who] > lim: for i in 3: var l: Dictionary = legs[who * 3 + i]; l.u = -.12 * i; l.from = l.w
+	if not busy[0] and not busy[1] and far[who] > lim: for i in 2: var l: Dictionary = legs[who * 2 + i]; l.u = -.12 * i; l.from = l.w
 	for i in legs.size():
 		var l: Dictionary = legs[i]; var hm: Vector3 = g * (l.f as Vector3); var up := 0.0
 		if l.u < 1:
 			var was: float = l.u; l.u = minf(1, l.u + dt / dur); var q := smoothstep(0, 1, l.u); l.w = (l.from as Vector3).lerp(hm + fl * dur * 1.3, q); up = sin(PI * clampf(l.u, 0, 1)) * .30
-			if was < 1 and l.u >= 1 and i % 3 == 0: stepped.emit(.5)
+			if was < 1 and l.u >= 1 and i % 2 == 0: stepped.emit(.5)
 		if s.pose.has("leg" + l.n): continue # a pose manda nesta pata
 		var tg: Vector3 = inv * (l.w as Vector3); tg.y = l.f.y + up
 		if air > .01: tg = tg.lerp(hp + hq * ((l.f - rest.hips) * Vector3(.8, .55, .9) + Vector3(0, .12 * sin(t * 13 + i * 2) * (1 + 2 * kick), 0)), air)

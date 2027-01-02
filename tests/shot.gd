@@ -25,6 +25,11 @@ func _ready() -> void:
 			await _w(.01 * int(q[1].trim_prefix("hit"))); print("RECUO ", q[0], " ", at.distance_to(f.global_position), " m, dano ", hp - f.hp); _save(out); return
 		if ex: f.stun = 99; await _w(1.1); var z: Vector3 = f.center() - p.cam.global_position; p.yaw = atan2(-z.x, -z.z); p.pitch = atan2(z.y, Vector2(z.x, z.z).length()); f.weak = true; f.weak_t = 9; f.can_capture = true; await _w(.1); p.rites.purify(); await _w(3.0); _save(out); return
 		await _w(float(q[1]) if q.size() > 1 else 2.2); _save(out); return
+	if k.begins_with("g_"): # g_<id>[-pose]: retrato de corpo inteiro, sem HUD nem cristal na frente
+		var q := k.trim_prefix("g_").rsplit("-", true, 1); var rk: Vector2i = m.mansion.rooms.keys().filter(func(x): return not x in m.mansion.seals and x != m.mansion.start and x != m.mansion.boss)[0]; var c := m.mansion.center(rk); p.snap(c + Vector3(0, 0, 2.6), 0); await _w(3.0); m.haunt_t = 999; Game.opt.autofire = false
+		var f := m.spawn(q[0], c + Vector3(0, 0, -.5), c, 5); m.hud.visible = false; p.cam.cull_mask &= ~(1 << 11); f.stun = 99; await _w(1.1); f.rotation.y = .35; if q.size() > 1: f.body.set_process(true); if f is Wraith: f._pose(q[1], 0) 
+		else: f.body.set_pose(f.P.get(q[1] if q.size() > 1 else "stalk", f.P.idle))
+		p.pitch = -.42 if q[0] == "rastejante" else -.12; await _w(1.0); _save(out); return
 	match k:
 		"start": await _w(4)
 		"room": p.snap(m.mansion.center(m.mansion.seals[0]) + Vector3(0.6, 0, 4.2), .05); await _w(2.5)
@@ -61,11 +66,26 @@ func _ready() -> void:
 			elif k == "pure": await _w(.1)
 			elif k == "dome": p.rites.sanctuary(); await _w(1.1)
 			else: await _w(1.2)
+		"soul_observer", "soul_bride", "soul_crianca", "soul_sem_rosto", "soul_bruxa", "soul_ceifador", "soul_carcereiro", "soul_necromante", "soul_imitador", "soul_rastejante", "soul_devorador", "soul_infernal":
+			var c := m.mansion.center(m.mansion.start); var id := k.trim_prefix("soul_"); p.god = true; Game.captured[id] = 1; Game.souls = [id, "bruxa" if id != "bruxa" else "ceifador"]; Game.captured.bruxa = 1; p.snap(c + Vector3(0, 0, 3.5), 0); m.haunt_t = 999
+			for x in [-1.3, 1.2]: var f := m.spawn("ceifador", c + Vector3(x, 0, -1.6 + x * .3), c, 5); f.stun = 99; f.hp_max = 9999; f.hp = 9999
+			await _w(1.5); Game.opt.autofire = false; p.cam_pitch = -.1; p.cmd.soul0 = true; await _w(.05); p.cmd.soul0 = false
+			if id == "imitador": p.cmd.fire = true
+			m.hud.ttl[2] = 0; m.hud.toasts.clear(); await _w({ observer = .8, bride = .68, crianca = .4, sem_rosto = 1.0, bruxa = .55, ceifador = .20, carcereiro = .55, necromante = 1.0, imitador = .9, rastejante = .50, devorador = 1.3, infernal = .9 }[id])
+			if id == "infernal": p.snap(p.global_position, PI); await _w(.1)
+		"cap2", "cap3", "cap4": # captura: fim do puxão, implosão, chegada na mão
+			var c := m.mansion.center(m.mansion.start); p.god = true; p.snap(c + Vector3(0, 0, 3), 0); var f := m.spawn("bruxa", c + Vector3(0, 0, -1.2), c, 5); await _w(1.3); f.hit(f.hp * .9, Vector3.FORWARD); await _w(.3); p.cmd.use = true
+			while is_instance_valid(f) and f.alive and f.cap < (.82 if k == "cap2" else 2.0): await get_tree().physics_frame
+			await _w({ cap2 = .02, cap3 = .36, cap4 = .72 }[k])
 		"gate": p.snap(m.mansion.center(m.mansion.seals[0]), 0); m._open_portal(m.mansion.seals[0]); await _w(1.4); var q := m.gate_spot(m.mansion.seals[0]) - p.global_position; p.snap(p.global_position - q * .5, atan2(-q.x, -q.z)); await _w(1)
 		"warp1", "warp2", "warp3": p.snap(m.mansion.center(m.mansion.seals[0]) + Vector3(0, 0, 1), 0); m._switch("mansion", m.mansion.center(m.mansion.seals[1]), 0, func(): pass, m.mansion.center(m.mansion.seals[0]) + Vector3(0, 0, -2), Game.COL.rift, Arenas.portal(m, m.mansion.center(m.mansion.seals[0]) + Vector3(0, 0, -2), Game.COL.rift)); await _w({ warp1 = .62, warp2 = 1.5, warp3 = 2.3 }[k])
 		"rift": m.portal_cell = Vector2i(1, 1); m._enter_rift("echo"); await _w(4.2)
-		"grave", "slam": 
-			m.broken = 3; m._enter_grave(); await _w(6 if k == "grave" else 5.2)
+		"grave", "grave2", "tomb0", "tomb1", "tomb2", "tomb3", "plaza", "slam":
+			m.broken = 3; p.god = true; m._enter_grave(); await _w(4.2); var y := m.grave_root
+			if k == "grave2": p.snap(Mission.GRAVE_AT + Vector3(0, 0, 57), .5); y.next = 4; await _w(.6)
+			elif k.begins_with("tomb"):
+				p.snap(Mission.GRAVE_AT + Vector3(0, 0, 69), 0); y.next = 4; await _w(.3); y._burst(m.roster[1]); var t = y.tombs.filter(func(q): return q.used)[0]; var v: Vector3 = t.pos - y.here(); p.snap(p.global_position, atan2(-v.x, -v.z)); await _w([.9, 1.38, 2.1, 3.0][int(k.right(1))])
+			elif k in ["plaza", "slam"]: y.next = 4; p.snap(Mission.GRAVE_AT + Vector3(0, 0, 10), 0); await _w({ plaza = 2.0, slam = 4.8 }[k])
 			if k == "slam": var b := m.boss; b.position = Arenas_at(); b.hp = b.hp_max * .6; b.phase = 2; b.did = false; b.last = "slam"; b.go("slam"); b.act("2H_Melee_Attack_Chop", .55); p.snap(Mission.GRAVE_AT + Vector3(1, 0, 6), 0); await _w(1.25)
 	_save(out)
 func Arenas_at() -> Vector3: return Mission.GRAVE_AT + Vector3(0, 0, -1)
@@ -73,4 +93,5 @@ func _w(t: float) -> void: await get_tree().create_timer(t).timeout
 func _save(o: String) -> void:
 	RenderingServer.render_loop_enabled = true
 	for i in 5: await RenderingServer.frame_post_draw
+	print("draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " tri ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	get_viewport().get_texture().get_image().save_png(o); get_tree().quit()

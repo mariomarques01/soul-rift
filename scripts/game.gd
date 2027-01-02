@@ -19,6 +19,21 @@ const POWERS := {
 	photo = { name = "Câmera Espiritual", from = "", color = Color("dcebff"), desc = "O clarão congela fantasmas e revela cópias. Quem resiste ao exorcismo fica preso na fotografia.", cost = 35.0, corr = 0.0, cd = 14.0 },
 	dome = { name = "Círculo Sagrado", from = "", color = Color("fff3c4"), desc = "Redoma que cura, expulsa fantasmas e bloqueia os poderes deles.", cost = 40.0, corr = -5.0, cd = 16.0 },
 }
+## Uma alma por espécie. Capturar a mesma outra vez deixa a alma mais forte.
+const SOULS := {
+	observer = { name = "Olhar Paralisante", btn = "OLHAR", desc = "Todo fantasma à sua frente congela por 3 segundos e fica vulnerável.", cost = 35.0, corr = 8.0, cd = 15.0, dmg = 12.0 },
+	bride = { name = "Cortejo de Véus", btn = "VÉUS", desc = "Três reflexos da Noiva saem de você e atravessam os inimigos.", cost = 35.0, corr = 9.0, cd = 12.0, dmg = 26.0 },
+	crianca = { name = "Esconde-Esconde", btn = "SUMIR", desc = "Você some por 4 segundos: nada o acerta, e o primeiro tiro vale por três.", cost = 30.0, corr = 7.0, cd = 15.0, dmg = 0.0 },
+	sem_rosto = { name = "Garganta de Longe", btn = "GARGANTA", desc = "Ergue o alvo pelo pescoço, sufoca e arremessa contra o chão.", cost = 35.0, corr = 10.0, cd = 12.0, dmg = 13.0 },
+	bruxa = { name = "Fogo-Fátuo", btn = "FOGO-FÁTUO", desc = "Cinco chamas verdes perseguem os fantasmas da sala.", cost = 30.0, corr = 7.0, cd = 10.0, dmg = 17.0 },
+	ceifador = { name = "Ceifada", btn = "CEIFAR", desc = "A foice varre tudo à sua frente e corta projéteis.", cost = 30.0, corr = 9.0, cd = 8.0, dmg = 62.0 },
+	carcereiro = { name = "Corrente", btn = "CORRENTE", desc = "Fisga o alvo, arrasta até você e o deixa vulnerável.", cost = 25.0, corr = 6.0, cd = 9.0, dmg = 20.0 },
+	necromante = { name = "Morto Fiel", btn = "ERGUER", desc = "Um morto se levanta e luta por você durante 14 segundos.", cost = 40.0, corr = 10.0, cd = 20.0, dmg = 15.0 },
+	imitador = { name = "Meu Duplo", btn = "DUPLO", desc = "Um eco seu repete cada tiro por 9 segundos.", cost = 35.0, corr = 8.0, cd = 18.0, dmg = 0.6 },
+	rastejante = { name = "Bote", btn = "BOTE", desc = "Salta sobre o alvo e esmaga quem estiver em volta.", cost = 25.0, corr = 6.0, cd = 7.0, dmg = 46.0 },
+	devorador = { name = "Vórtice", btn = "VÓRTICE", desc = "Abre um buraco que engole projéteis, suga fantasmas e implode.", cost = 40.0, corr = 11.0, cd = 17.0, dmg = 9.0 },
+	infernal = { name = "Investida em Chamas", btn = "INVESTIDA", desc = "Atravessa os inimigos e deixa o chão queimando.", cost = 35.0, corr = 9.0, cd = 11.0, dmg = 38.0 },
+}
 const ENTITIES := {
 	observer = { name = "O Observador", hint = "Fica lento enquanto você olha para ele. Quando some, está atrás de você.", hp = 95.0, color = Color("a96bff") },
 	bride = { name = "A Noiva Amaldiçoada", hint = "Cria cópias falsas: só a verdadeira tem o coração aceso. Saia da frente do grito.", hp = 145.0, color = Color("c4d9ff") },
@@ -29,7 +44,7 @@ const ENTITIES := {
 	carcereiro = { name = "O Carcereiro", hint = "Esquive da corrente, ou será arrastado até ele.", hp = 190.0, color = Color("b45cff") },
 	necromante = { name = "O Necromante", hint = "Os mortos que ele ergue o protegem. Derrube-os primeiro.", hp = 140.0, color = Color("58d8b0") },
 	imitador = { name = "O Imitador", hint = "Tem o seu rosto e a sua pontaria. Ande quando a linha travar.", hp = 125.0, color = Color("d070ff") },
-	rastejante = { name = "O Rastejante", hint = "Seis patas e um salto certeiro. Saia de onde você estava.", hp = 110.0, color = Color("a8e04a") },
+	rastejante = { name = "O Rastejante", hint = "Rente ao chão e com um salto certeiro. Saia de onde você estava.", hp = 110.0, color = Color("a8e04a") },
 	devorador = { name = "O Devorador", hint = "O vórtice engole balas e puxa você. Ataque quando ele se fechar.", hp = 210.0, color = Color("4a8cff") },
 	infernal = { name = "O Infernal", hint = "Investe em linha reta e deixa o chão em chamas.", hp = 175.0, color = Color("ff6a22") },
 	gravedigger = { name = "O Coveiro", hint = "Quando a pá crava no chão, o peito dele abre. É a sua chance.", hp = 1500.0, color = Color("5dffa0") },
@@ -48,6 +63,7 @@ var weapon_lv := { pistol = 1, shotgun = 0 }
 var power_lv := { blink = 1, burst = 1, purify = 1, dome = 1, photo = 1 }
 var up_lv := { vital = 0, core = 0, will = 0 }
 var captured := { observer = 0, bride = 0, crianca = 0, sem_rosto = 0, bruxa = 0, ceifador = 0, carcereiro = 0, necromante = 0, imitador = 0, rastejante = 0, devorador = 0, infernal = 0, gravedigger = 0 }
+var souls := ["", ""]       # almas equipadas
 var met := { observer = 0, bride = 0, crianca = 0, sem_rosto = 0, bruxa = 0, ceifador = 0, carcereiro = 0, necromante = 0, imitador = 0, rastejante = 0, devorador = 0, infernal = 0 } # missões em que cada um apareceu
 var known := { bride = false, gravedigger = false, sem_rosto = false, carcereiro = false, imitador = false, devorador = false } # resistências já descobertas
 var notes: Array = []
@@ -68,7 +84,7 @@ func _ready() -> void:
 	apply_options()
 
 func snapshot() -> Dictionary:
-	return { v = 2, credits = credits, essence = essence, weapon = weapon, weapon_lv = weapon_lv, power_lv = power_lv, up_lv = up_lv, captured = captured, known = known, met = met,
+	return { v = 2, credits = credits, essence = essence, weapon = weapon, weapon_lv = weapon_lv, power_lv = power_lv, up_lv = up_lv, captured = captured, souls = souls, known = known, met = met,
 		notes = notes, threat = threat, threat_max = threat_max, runs = runs, wins = wins, seen_help = seen_help, opt = opt }
 
 func save_game() -> void:
@@ -94,6 +110,7 @@ func restore(d: Dictionary) -> void:
 			if val is Dictionary:
 				for s in cur:
 					if val.has(s): cur[s] = _like(cur[s], val[s])
+		elif k == "souls": souls = val.map(func(x): return str(x)).slice(0, 2) if val is Array and val.size() == 2 else cur
 		elif k == "notes": notes = val.map(func(x): return int(x)) if val is Array else cur # JSON devolve decimais
 		else: set(k, _like(cur, val))
 	if not WEAPONS.has(weapon) or weapon_lv[weapon] < 1: weapon = "pistol"
@@ -101,6 +118,20 @@ func restore(d: Dictionary) -> void:
 	weapon_lv.pistol = maxi(1, weapon_lv.pistol)
 	for p in power_lv: power_lv[p] = maxi(1, power_lv[p]) # progresso antigo: todo poder já vem liberado
 	threat = clampi(threat, 1, threat_max)
+	for i in 2: if not has_soul(souls[i]) or i == 1 and souls[1] == souls[0]: souls[i] = ""
+	if not d.has("souls"): for k in SOULS: if has_soul(k): equip_soul(k, false) # progresso antigo: as almas já capturadas vêm equipadas
+
+# ---- almas
+func has_soul(id: String) -> bool: return SOULS.has(id) and captured.get(id, 0) > 0
+## Ocupa um lugar livre; com os dois cheios, só troca se `swap`.
+func equip_soul(id: String, swap := true) -> bool:
+	if id in souls: return true
+	var i := souls.find(""); if i < 0: if not swap: return false
+	if i < 0: souls.pop_front(); souls.append(id)
+	else: souls[i] = id
+	return true
+func drop_soul(id: String) -> void: var i := souls.find(id); if i >= 0: souls[i] = ""
+func soul_mult(id: String) -> float: return 1.0 + .15 * clampi(captured.get(id, 0) - 1, 0, 6)
 
 func _like(cur, val):
 	if cur is bool: return bool(val) if (val is bool or val is float) else cur
