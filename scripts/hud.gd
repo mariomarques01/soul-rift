@@ -271,6 +271,7 @@ func _map(W: float) -> void:
 	var lv := clampi(int(5.5 - near / 3.2), 0, 5) if near < 90 else (3 if mission.scares.busy else 1 if mission.scares.calm < 4 else 0); if glitch > 0: lv = randi() % 6
 	if mission.stage == "crypt": _crypt_map(W, lv); return
 	if mission.stage == "church": _church_map(W, lv); return
+	if mission.stage == "hospital": _ward_map(W, lv); return
 	if mission.stage != "mansion":
 		_emf(Vector2(W - 190, 34), lv); return
 	var s := 27.0; var o := Vector2(W - 168, 22); var m := mission.mansion
@@ -306,6 +307,14 @@ func _church_map(W: float, lv: int) -> void:
 	draw_line(o + Vector2(-Church.W, Church.GATE) * s, o + Vector2(Church.W, Church.GATE) * s, Color(1, .7, .3) if g.opened else Game.COL.evil, 2); draw_arc(o, 5, 0, TAU, 16, Color(1, .7, .3) if g.opened else Color(.5, .55, .7), 2)
 	for b in g.bells: var q: Vector2 = at.call(b.node.position); var c := Color(1, .7, .3) if b.won else Church.PALE; draw_circle(q, 4.5, c); draw_arc(q, 7 + sin(t * 4), 0, TAU, 16, Color(c, .7), 1.5)
 	var q: Vector2 = at.call(g.here()); var f := Vector2(-sin(player.yaw), -cos(player.yaw)); var n := f.orthogonal(); draw_colored_polygon(PackedVector2Array([q + f * 8, q - f * 5 + n * 5, q - f * 5 - n * 5]), Color.WHITE); _emf(Vector2(W - 244, 24), lv)
+
+## Planta do hospital: cômodos, quadros de luz e a cirurgia.
+func _ward_map(W: float, lv: int) -> void:
+	var g := mission.hospital_root; var s := 2.3; var o := Vector2(W - 62, 32); var at := func(v: Vector3) -> Vector2: return o + Vector2(v.x, v.z) * s; draw_rect(Rect2(o + Vector2(-21.5, -10.5) * s, Vector2(43, 61) * s), Color(.02, .03, .05, .5))
+	for q in [["O", 2, 0, 7, 5], ["M", 1, 5, 4, 3], ["L", 6, 5, 4, 3], ["A", 1, 9, 4, 3], ["B", 6, 9, 4, 3], ["R", 3, 13, 5, 3], ["#", 5, 5, 1, 8], ["#", 0, 8, 11, 1], ["#", 0, 12, 11, 1], ["#", 0, 9, 1, 3], ["#", 10, 9, 1, 3]]:
+		var r := Rect2(o + Vector2(q[1] - 5.5, q[2] - 2.5) * 3.6 * s, Vector2(q[3], q[4]) * 3.6 * s); draw_rect(r, Color(.52, .62, .58, .55) if q[0] == "#" else Color(.5, .3, .26, .6) if q[0] == "O" and not g.opened else Color(.26, .36, .35, .7)); if q[0] != "#": draw_rect(r, Color(.6, .75, .7, .55), false, 1)
+	for b in g.panels: var q: Vector2 = at.call(b.pos); var c := Color(.35, 1, .55) if b.won else Color(1, .35, .25); draw_circle(q, 4, c); draw_arc(q, 6.5 + sin(t * 4), 0, TAU, 16, Color(c, .7), 1.5)
+	var q: Vector2 = at.call(g.here()); var f := Vector2(-sin(player.yaw), -cos(player.yaw)); var n := f.orthogonal(); draw_colored_polygon(PackedVector2Array([q + f * 8, q - f * 5 + n * 5, q - f * 5 - n * 5]), Color.WHITE); _emf(Vector2(W - 184, 24), lv)
 
 func _emf(o: Vector2, lv: int) -> void:
 	for i in 5: var h := 10.0 + i * 5; draw_rect(Rect2(o.x + i * 11, o.y + 30 - h, 7, h), Color([Game.COL.tech, Game.COL.tech, Game.COL.gold, Game.COL.gold, Game.COL.evil][i], 1.0) if i < lv else Color(.4, .45, .6, .35))
@@ -392,6 +401,7 @@ func _icon(b: String, c: Vector2, s: float, col: Color) -> void:
 		"s_imitador": for i in 2: var o := c + Vector2(-.3 + .6 * i, 0) * s; var q := Color(col, col.a * (1.0 if i else .5)); draw_circle(o + Vector2(0, -.5) * s, s * .28, q); draw_arc(o + Vector2(0, .75) * s, s * .5, PI, TAU, 16, q, 6, true)
 		"s_rastejante": draw_arc(c + Vector2(0, .45) * s, s * .85, PI, TAU - .25, 22, col, 5, true); draw_colored_polygon(PackedVector2Array([c + Vector2(.5, .2) * s, c + Vector2(1.1, .2) * s, c + Vector2(.82, .7) * s]), col)
 		"s_sineiro": draw_colored_polygon(PackedVector2Array([c + Vector2(-.95, .6) * s, c + Vector2(-.62, .25) * s, c + Vector2(-.5, -.55) * s, c + Vector2(-.2, -.9) * s, c + Vector2(.2, -.9) * s, c + Vector2(.5, -.55) * s, c + Vector2(.62, .25) * s, c + Vector2(.95, .6) * s]), col); draw_circle(c + Vector2(0, .85) * s, s * .2, col)
+		"s_cirurgiao": draw_colored_polygon(PackedVector2Array([c + Vector2(.95, -1.0) * s, c + Vector2(.62, -.25) * s, c + Vector2(.10, .18) * s, c + Vector2(-.12, -.04) * s]), col); draw_line(c + Vector2(-.05, .10) * s, c + Vector2(-.9, .95) * s, col, 6, true); draw_arc(c + Vector2(-.45, -.45) * s, s * .36, 0, TAU, 22, col, 4, true)
 		"s_mae": for i in 5: var a := -PI / 2 + (i - 2) * .55; var e := c + Vector2(0, .55) * s + Vector2(cos(a), sin(a)) * s * 1.35; draw_line(c + Vector2((i - 2) * .22, .9) * s, e, col, 4, true); draw_circle(e, s * .13, col)
 		"s_devorador":
 			var a := PackedVector2Array()

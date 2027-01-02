@@ -108,6 +108,7 @@ static func environment(kind: String) -> Environment:
 		"bunker": e.ambient_light_color = Color(0.42, 0.52, 0.68); e.ambient_light_energy = 1.3; e.fog_light_color = Color(0.02, 0.05, 0.09); e.fog_density = 0.03
 		"crypt": e.ambient_light_color = Color(0.50, 0.54, 0.60); e.ambient_light_energy = 2.5; e.fog_light_color = Color(0.010, 0.022, 0.026); e.fog_density = 0.036; e.background_color = Color(.004, .008, .01)
 		"church": e.ambient_light_color = Color(0.46, 0.53, 0.70); e.ambient_light_energy = 1.9; e.fog_light_color = Color(0.022, 0.032, 0.055); e.fog_density = 0.017; e.background_color = Color(.006, .009, .018)
+		"hospital": e.ambient_light_color = Color(0.50, 0.60, 0.58); e.ambient_light_energy = 1.75; e.fog_light_color = Color(0.018, 0.030, 0.029); e.fog_density = 0.026; e.background_color = Color(.004, .007, .007)
 		"grave": e.ambient_light_color = Color(0.4, 0.52, 0.75); e.ambient_light_energy = 1.3; e.fog_light_color = Color(0.06, 0.095, 0.13); e.fog_density = 0.024; _sky(e, {})
 	if Game.opt.quality > 0:
 		e.glow_enabled = true; e.glow_intensity = 0.55; e.glow_bloom = 0.04; e.glow_hdr_threshold = 1.0

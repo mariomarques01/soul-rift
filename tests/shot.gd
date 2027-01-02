@@ -91,12 +91,12 @@ func _ready() -> void:
 			elif k == "pure": await _w(.1)
 			elif k == "dome": p.rites.sanctuary(); await _w(1.1)
 			else: await _w(1.2)
-		"soul_observer", "soul_bride", "soul_crianca", "soul_sem_rosto", "soul_bruxa", "soul_ceifador", "soul_carcereiro", "soul_necromante", "soul_imitador", "soul_rastejante", "soul_devorador", "soul_infernal", "soul_mae", "soul_sineiro":
+		"soul_observer", "soul_bride", "soul_crianca", "soul_sem_rosto", "soul_bruxa", "soul_ceifador", "soul_carcereiro", "soul_necromante", "soul_imitador", "soul_rastejante", "soul_devorador", "soul_infernal", "soul_mae", "soul_sineiro", "soul_cirurgiao":
 			var c := m.mansion.center(m.mansion.start); var id := k.trim_prefix("soul_"); p.god = true; Game.captured[id] = 1; Game.souls = [id, "bruxa" if id != "bruxa" else "ceifador"]; Game.captured.bruxa = 1; p.snap(c + Vector3(0, 0, 3.5), 0); m.haunt_t = 999
 			for x in [-1.3, 1.2]: var f := m.spawn("ceifador", c + Vector3(x, 0, -1.6 + x * .3), c, 5); f.stun = 99; f.hp_max = 9999; f.hp = 9999
 			await _w(1.5); Game.opt.autofire = false; p.cam_pitch = -.1; p.cmd.soul0 = true; await _w(.05); p.cmd.soul0 = false
 			if id == "imitador": p.cmd.fire = true
-			m.hud.ttl[2] = 0; m.hud.toasts.clear(); await _w({ observer = .8, bride = .68, crianca = .4, sem_rosto = 1.0, bruxa = .55, ceifador = .20, carcereiro = .55, necromante = 1.0, imitador = .9, rastejante = .50, devorador = 1.3, infernal = .9, mae = .8, sineiro = .55 }[id])
+			m.hud.ttl[2] = 0; m.hud.toasts.clear(); await _w({ observer = .8, bride = .68, crianca = .4, sem_rosto = 1.0, bruxa = .55, ceifador = .20, carcereiro = .55, necromante = 1.0, imitador = .9, rastejante = .50, devorador = 1.3, infernal = .9, mae = .8, sineiro = .55, cirurgiao = 1.5 }[id])
 			if id == "infernal": p.snap(p.global_position, PI); await _w(.1)
 		"cap2", "cap3", "cap4": # captura: fim do puxão, implosão, chegada na mão
 			var c := m.mansion.center(m.mansion.start); p.god = true; p.snap(c + Vector3(0, 0, 3), 0); var f := m.spawn("bruxa", c + Vector3(0, 0, -1.2), c, 5); await _w(1.3); f.hit(f.hp * .9, Vector3.FORWARD); await _w(.3); p.cmd.use = true
@@ -150,6 +150,42 @@ func _ready() -> void:
 				elif k == "ch_spin": z.call("giro"); await _w(1.5)
 				elif k == "ch_noose": z.call("forca"); await _w(1.75)
 				elif k == "ch_fall": b.hp = 5; b.hit(20, Vector3.ZERO); p.snap(b.global_position + Vector3(0, 0, 4.0), 0); await _w(1.4)
+	elif k.begins_with("ho_"):
+		m.broken = 3; p.god = true; m.roster = ["bruxa", "ceifador", "necromante", "carcereiro"]; m._enter_hospital(); await _w(4.2); var y := m.hospital_root; y.odd = 999; y.nurse_t = 999; y.chair_t = 999; y.ambush = 9; var go := func(v: Vector3, yw: float): p.snap(Mission.HOSPITAL_AT + v, yw); m.hud.toasts.clear(); m.hud.ttl[2] = 0
+		match k:
+			"ho_in": await _w(.3)
+			"ho_desk": go.call(Vector3(2, 0, 47), .75); await _w(.3)
+			"ho_hall": go.call(Vector3(0, 0, 36), 0); await _w(.4)
+			"ho_side": go.call(Vector3(-17.6, 0, 36.5), -PI / 2 + .1); await _w(.4)
+			"ho_ward": go.call(Vector3(-2.6, 0, 28.8), PI / 2); y.power_up("A"); await _w(1.0)
+			"ho_ward2": go.call(Vector3(16, 0, 28.8), PI / 2 + .35); y.veils.map(func(v): v.want = 1.0); await _w(1.2)
+			"ho_sit": go.call(Vector3(-2.9, 0, 29.5), PI / 2 - .3); y.power_up("A"); y.sheets.A.lie.visible = false; y.sheets.A.sit.visible = true; await _w(.8)
+			"ho_morgue": go.call(Vector3(-3.0, 0, 17.6), .95); y.power_up("M"); await _w(.9)
+			"ho_xray": go.call(Vector3(8.4, 0, 12.6), 0); y.xray.set_shader_parameter("wrong", 1.0); await _w(.4)
+			"ho_lab": go.call(Vector3(3, 0, 11), -2.2); y.power_up("L"); await _w(.9)
+			"ho_panel": go.call(Vector3(-7.9, 0, 26.2), -.3); await _w(.4)
+			"ho_zap": go.call(Vector3(-7.9, 0, 26.2), -.3); y._power(0); await _w(.24)
+			"ho_bed": go.call(Vector3(-9.7, 0, 29.6), 0); await _w(.2); y.busy = true; y.alive = 1; y._from_bed(y.beds.filter(func(b): return b.zone == "A" and b.pos.z < 26 and b.pos.x < -9)[-1], "bruxa"); await _w(1.12)
+			"ho_drawer": go.call(Vector3(-10.2, 0, 13.6), .1); y.power_up("M"); await _w(.5); y.busy = true; y.alive = 1; y._from_drawer(y.doors[16], "ceifador"); await _w(1.5)
+			"ho_veil": go.call(Vector3(-8.6, 0, 25.9), 1.2); await _w(.5); y.busy = true; y.alive = 1; y._from_veil(y.veils[1], "necromante"); await _w(.8)
+			"ho_nurse", "ho_grab", "ho_turn": go.call(Vector3(-4, 0, 21.6), PI / 2); y.power_up("#"); y.nurse = Hospital.nurse_model(); y.add_child(y.nurse); y.nurse.position = Vector3(-4 - (2.3 if k == "ho_grab" else 3.2), 0, 21.6); y.nurse.rotation.y = PI / 2 - .1; y.set_process(false); y.busy = true; y.alive = 1; y.nurse.set_pose(Hospital.N_GRAB if k == "ho_grab" else Hospital.N_TURN if k == "ho_turn" else Hospital.N_WALK, 300); await _w(1.0)
+			"ho_soak": # a Enfermeira e a cadeira de verdade: parado de frente, depois de costas
+				go.call(Vector3(-6, 0, 36), -PI / 2); y.nurse_t = .1; y.odd = 1.0; y.chair_t = 999
+				for i in 26: await _w(.5); print("soak %.1f enfermeira %s luz %.1f vida %.0f" % [i * .5, "%.1f m" % y.nurse.global_position.distance_to(p.global_position) if is_instance_valid(y.nurse) else "-", y.nurse_lit, p.hp])
+				p.yaw = PI / 2; p.god = false; y.nurse_t = .1; await _w(.3); p.yaw = -PI / 2
+				for i in 24: await _w(.5); print("costas %.1f enfermeira %s vida %.0f" % [i * .5, "%.1f m" % y.nurse.global_position.distance_to(p.global_position) if is_instance_valid(y.nurse) else "-", p.hp])
+				y.chair_t = 0; y.nurse_t = 999; var c0: Vector3 = y.chair.position; await _w(3.0); print("cadeira andou ", y.chair.position != c0)
+			"ho_gate": go.call(Vector3(0, 0, 13.5), 0); await _w(.4)
+			_:
+				y.opened = true; y.gate.queue_free(); go.call(Vector3(0, 0, 6.0), 0.0); await _w(2.4 if k == "ho_wake" else 6.5); var b: Cirurgiao = m.boss; var z := func(q: String): b.cool = 9; b.last = q; b.position = Mission.HOSPITAL_AT + Vector3(0, 0, -2.5); b.yaw = 0; b._pick(); b.last = q; b.did = false; b.n = 0; b.go(q); p.snap(Mission.HOSPITAL_AT + Vector3(0, 0, 4.0), 0); m.hud.toasts.clear()
+				if k == "ho_boss": Game.opt.autofire = false; await _w(1.5); b.stun = 9; b.go("idle"); p.snap(b.global_position + Vector3(0, 0, 3.8), 0); b.rotation.y = .2; b.body.set_pose(Cirurgiao.IDLE); m.hud.visible = false; p.cam.cull_mask &= ~(1 << 11); p.pitch = .14; await _w(1.0)
+				elif k == "ho_face": Game.opt.autofire = false; await _w(1.5); b.stun = 9; b.go("idle"); p.snap(b.global_position + Vector3(0, 0, 1.7), 0); b.rotation.y = .1; b.body.set_pose(Cirurgiao.IDLE); m.hud.visible = false; p.cam.cull_mask &= ~(1 << 11); p.pitch = .5; await _w(1.0)
+				elif k == "ho_knives": z.call("bisturis"); await _w(.95)
+				elif k == "ho_cut": z.call("talho"); await _w(.72)
+				elif k == "ho_light": z.call("foco"); await _w(1.68)
+				elif k == "ho_shock": z.call("choque"); await _w(1.02)
+				elif k == "ho_ram": z.call("maca"); await _w(.5); p.snap(Mission.HOSPITAL_AT + Vector3(0, 0, 7.2), 0); await _w(1.14)
+				elif k == "ho_fall": b.hp = 5; b.hit(20, Vector3.ZERO); p.snap(b.global_position + Vector3(0, 0, 4.0), 0); await _w(1.4)
 	_save(out)
 func Arenas_at() -> Vector3: return Mission.GRAVE_AT + Vector3(0, 0, -1)
 func _w(t: float) -> void: await get_tree().create_timer(t).timeout

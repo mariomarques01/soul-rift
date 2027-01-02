@@ -37,7 +37,7 @@ func _flare(c: Color) -> void:
 	Soulfx.motes(w, h + fwd() * .25, c, 16, Vector2(.018, .05), { direction = fwd() + Vector3.UP * .2, spread = 40.0, initial_velocity_min = 2.0, initial_velocity_max = 6.0, lifetime = .5 })
 ## Aparição do dono da alma, translúcida, por um instante.
 func _ghost(id: String, at: Vector3, yaw: float, pose: Dictionary, dur: float, move := Vector3.ZERO) -> SpectreModel:
-	var b := Mother.model() if id == "mae" else Sineiro.model() if id == "sineiro" else Wraith.model(id); p.mission.add_child(b); _keep(b); b.mat.set_shader_parameter("rim_col", col(id)); b.mat.set_shader_parameter("add_col", Vector3(col(id).r, col(id).g, col(id).b) * .10); b.set_pose(pose, 300); b.global_position = at; b.rotation.y = yaw
+	var b := Mother.model() if id == "mae" else Sineiro.model() if id == "sineiro" else Cirurgiao.model() if id == "cirurgiao" else Wraith.model(id); p.mission.add_child(b); _keep(b); b.mat.set_shader_parameter("rim_col", col(id)); b.mat.set_shader_parameter("add_col", Vector3(col(id).r, col(id).g, col(id).b) * .10); b.set_pose(pose, 300); b.global_position = at; b.rotation.y = yaw
 	_run(dur, func(u, _dt): if is_instance_valid(b): b.global_position = at + move * (1 - pow(1 - u, 3)); b.mat.set_shader_parameter("dissolve", maxf(smoothstep(.45, 1.0, u), 1 - smoothstep(0, .12, u))), func(): b.queue_free())
 	return b
 func _floor(v: Vector3) -> Vector3: return Vector3(v.x, p.global_position.y, v.z)
@@ -256,6 +256,30 @@ func _sineiro(d: float) -> bool:
 				var q := f.global_position - g; q.y = 0; if f.weak or f.spawn_t > .3 or q.length() > r: continue
 				f.exposed = maxf(f.exposed, 1.0); if not f.big: f._unline(); f.stun = maxf(f.stun, 1.1)
 				f.hit(d * (1.6 if s.n == 1 else 1.0), q, s.n == 1, 2.0)
+		, func(): if is_instance_valid(n): n.queue_free())
+	return true
+
+# ---- Cirurgião: o foco prende todos na luz e os bisturis cortam de todos os lados
+func _cirurgiao(d: float) -> bool:
+	var a := prey(13); var w := p.mission; var g := _floor(a[0].global_position) if a else _reach(fwd(), 4.5); g.y = p.global_position.y; var c := Hospital.SPOT; var c2 := col("cirurgiao"); var R := 4.6; var N := 8 if Soulfx.low() else 12; var s := { n = 0, k = [], fin = false }
+	var n := Node3D.new(); w.add_child(n); _keep(n); n.global_position = g; n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; var bm := Mats.shader("beam", { color = c, power = 0.0 }); var b := Mats.mesh(Hospital.cone(), bm, Vector3.ZERO, n); b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; Hospital.aim_cone(b, g + Vector3.UP * 5.2, g + Vector3.UP * .03, 2.6); var l := Mats.omni(c, 0, 10, Vector3(0, 2.4, 0), n); var st := Cirurgiao._steel()
+	for i in N: var m := Mats.mesh(Hospital.blade(), st, Vector3.ZERO, n); m.scale = Vector3.ZERO; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; s.k.append(m)
+	Sfx.play("lock", 1, .5); Sfx.play("paddle", 1, .8); Fx.sigil(g, c, 2.6, 2.4, 1.4); Fx.ring(g, c, 5, .6, 1.8); _ghost("cirurgiao", g - fwd() * Vector3(1, 0, 1) * -2.6 + p.cam.global_basis.x * .6, p.yaw + .15, Cirurgiao.CALL, 2.4)
+	_run(2.6, func(u, dt):
+		if not is_instance_valid(n): return
+		var t: float = u * 2.6; bm.set_shader_parameter("power", .6 * smoothstep(0, .25, t) * (1 - smoothstep(2.15, 2.6, t)) * (1 + .06 * sin(t * 40))); l.light_energy = 2.6 * smoothstep(0, .25, t) * (1 - smoothstep(2.1, 2.6, t))
+		for f: Foe in get_tree().get_nodes_in_group("foes"): # a luz segura e puxa para a mesa
+			var q := g - f.global_position; q.y = 0; if f.weak or f.spawn_t > .3 or q.length() > R + 1.5: continue
+			f.exposed = maxf(f.exposed, .3); if not f.big: f._unline(); f.stun = maxf(f.stun, .25); if q.length() > 1.1: f.position += q.normalized() * minf(q.length(), 3.4 * dt)
+		for i in N:
+			var m: MeshInstance3D = s.k[i]; var go: float = .75 + .095 * i; var an := TAU * i * 5 / N + t * .9 * (1 - smoothstep(go - .1, go, t)); var h: float = 1.2 + 1.1 * fmod(i * .37, 1.0); var o := Vector3(cos(an) * 3.1, h, sin(an) * 3.1); var e := Vector3(-o.x * .75, 1.3 - .5 * (h - 1.2), -o.z * .75); var v := clampf((t - go) / .15, 0, 1); var q := o.lerp(e, v); m.position = q; m.basis = Basis.looking_at(-(e - o).normalized()).scaled(Vector3.ONE * 2.6 * smoothstep(.08 + .03 * i, .25 + .03 * i, t) * (1 - smoothstep(go + .15, go + .32, t)))
+			if s.n == i and t >= go:
+				s.n += 1; Sfx.play("slash", .8, 1.1 + .05 * i); Fx.beam(g + o, g + e, c2, .05, .22); Fx.kick(.18); var hit := false
+				for f: Foe in get_tree().get_nodes_in_group("foes"): if not f.weak and f.spawn_t <= .3 and f.global_position.distance_to(g) < R: hit = true; f.hit(d, e - o, i % 3 == 0, .4); Soulfx.face(w, Soulfx.CLAW, f.center(), c2, c, .7, .3, 1.1, an); Fx.spark(f.center(), c2, .7)
+				if hit: p.heal(3)
+		if not s.fin and t > 2.0:
+			s.fin = true; Sfx.play("slash", 1.2, .5); Sfx.play("burst", 1, 1.1); Sfx.play("flat", .6, 1.1, 0); Fx.kick(.8); Fx.stop(.07); Fx.flash(g + Vector3.UP * 1.3, c, 14, 13, .5); Fx.ring(g, c2, 6.5, .6, 2.4); Soulfx.shell(w, g + Vector3.UP * 1.3, c2, 3.6, .6); Soulfx.crack(w, g, c, 4.4, 2.6); Soulfx.motes(w, g + Vector3.UP * 1.3, c2, 50, Vector2(.03, .18), { initial_velocity_min = 3.0, initial_velocity_max = 10.0 }); for r in [.8, -.8]: Soulfx.face(w, Soulfx.CLAW, g + Vector3.UP * 1.5, c, c2, 2.6, .45, 1.2, r)
+			for f: Foe in get_tree().get_nodes_in_group("foes"): if not f.weak and f.spawn_t <= .3 and f.global_position.distance_to(g) < R + .6: f.hit(d * 3.0, f.global_position - g, true, 3.0)
 		, func(): if is_instance_valid(n): n.queue_free())
 	return true
 

@@ -39,6 +39,7 @@ var boss: Foe
 var beaten: Array = []     # chefes vencidos nesta missão
 var crypt_root: Catacomb
 var church_root: Church
+var hospital_root: Hospital
 var arena_at := GRAVE_AT
 var arena_r := 16.0
 var grave_won := false
@@ -62,15 +63,17 @@ var ghost: Foe            # quem está assombrando agora
 const GRAVE_AT := Vector3(400, 0, 0)
 const CRYPT_AT := Vector3(800, 0, 0)
 const CHURCH_AT := Vector3(1200, 0, 0)
+const HOSPITAL_AT := Vector3(1600, 0, 0)
 ## Chefes que não morrem com tiro: falas, título e o que fazer no fim.
 const CHIEFS := {
 	mae = { t = ["A MÃE DA CRIPTA", "Todos os mortos desta casa são filhos dela"], say = ["", "", "\"Fiquem quietos. A mãe está aqui.\"", "\"NINGUÉM SAI DO MEU COLO!\""], goal = "Leve a alma da Mãe", fall = "Ela não morre com bala. Chegue perto e segure CAPTURAR.", mus = "loop_rift" },
 	sineiro = { t = ["O SINEIRO", "Preso à própria corda. O sino nunca parou."], say = ["", "", "\"Ajoelhe-se. A missa começou.\"", "\"A ÚLTIMA BADALADA É SUA!\""], goal = "Leve a alma do Sineiro", fall = "A corda não o deixa morrer. Chegue perto e segure CAPTURAR.", mus = "loop_church" },
+	cirurgiao = { t = ["O CIRURGIÃO", "A operação nunca terminou"], say = ["", "", "\"Segurem o paciente.\"", "\"VOCÊ NÃO PRECISA DE TUDO ISSO POR DENTRO!\""], goal = "Leve a alma do Cirurgião", fall = "Ele ainda quer operar. Chegue perto e segure CAPTURAR.", mus = "loop_hospital" },
 }
 
 func _ready() -> void:
 	first_run = Game.runs == 0
-	we = WorldEnvironment.new(); add_child(we); for k in ["mansion", "grave", "crypt", "church"]: envs[k] = Mats.environment(k)
+	we = WorldEnvironment.new(); add_child(we); for k in ["mansion", "grave", "crypt", "church", "hospital"]: envs[k] = Mats.environment(k)
 	we.environment = envs.mansion; Fx.attach(self)
 	for k in Game.captured: caps[k] = 0
 	var rng := RandomNumberGenerator.new(); rng.seed = fixed_seed if fixed_seed else randi(); _cast_roster(rng)
@@ -88,6 +91,7 @@ func _resume() -> void:
 	broken = 3
 	if Game.phase == 1: grave_root = Graveyard.build(self, GRAVE_AT); _land("grave", GRAVE_AT + Graveyard.START, 0); _grave_in()
 	elif Game.phase == 3: church_root = Church.build(self, CHURCH_AT); _land("church", CHURCH_AT + Church.START, 0); _church_in()
+	elif Game.phase == 4: hospital_root = Hospital.build(self, HOSPITAL_AT); _land("hospital", HOSPITAL_AT + Hospital.START, 0); _hospital_in()
 	else: crypt_root = Catacomb.build(self, CRYPT_AT); _land("crypt", CRYPT_AT + Catacomb.START, 0); _crypt_in()
 	_goal()
 
@@ -131,7 +135,8 @@ func _goal() -> void:
 	if stage == "mansion": objective = "Quebre os selos  %d/3" % broken if broken < 3 else "Atravesse o portal na Ala Norte"
 	elif boss: objective = CHIEFS[boss.id].goal if boss.weak else "Derrote " + Game.ENTITIES[boss.id].name
 	elif stage == "crypt": objective = "Suba à igreja ou saia pelo portal azul" if "mae" in beaten else "Silencie os mortos" if fighting else "Acenda os altares  %d/3" % crypt_root.lit if crypt_root.lit < 3 else "Entre na câmara ao norte"
-	elif stage == "church": objective = "Entre no portal de extração" if "sineiro" in beaten else "Silencie os mortos" if fighting else "Toque os sinos  %d/3" % church_root.lit if church_root.lit < 3 else "Vá até o altar"
+	elif stage == "church": objective = "Siga para o hospital ou saia pelo portal azul" if "sineiro" in beaten else "Silencie os mortos" if fighting else "Toque os sinos  %d/3" % church_root.lit if church_root.lit < 3 else "Vá até o altar"
+	elif stage == "hospital": objective = "Entre no portal de extração" if "cirurgiao" in beaten else "Silencie os mortos" if fighting else "Ligue os quadros de luz  %d/3" % hospital_root.lit if hospital_root.lit < 3 else "Entre no centro cirúrgico"
 	elif grave_won: objective = "Desça à cripta ou saia pelo portal azul"
 	else: objective = "Silencie os mortos" if fighting else "Siga pelos corredores  %d/%d" % [grave_root.next, Graveyard.ZONES.size()] if grave_root.next < Graveyard.ZONES.size() else "Vá até a praça da cripta"
 
@@ -262,7 +267,7 @@ func _land(to: String, pos: Vector3, yaw: float) -> void:
 	stage = to; mansion.visible = to == "mansion"
 	if is_instance_valid(grave_root): grave_root.visible = to == "grave"
 	we.environment = envs[to]; for o in orbs: o.node.queue_free()
-	orbs.clear(); player.snap(pos, yaw); player.bound = { mansion = 0.0, grave = 0.0, crypt = 0.0, church = 0.0 }[to]; player.bound_c = { mansion = Vector3.ZERO, grave = GRAVE_AT, crypt = CRYPT_AT, church = CHURCH_AT }[to]; player.lamp.light_energy = { mansion = 5.5, grave = 4.0, crypt = 5.0, church = 4.5 }[to]; player.area = Graveyard.AREA if to == "grave" else Rect2()
+	orbs.clear(); player.snap(pos, yaw); player.bound = { mansion = 0.0, grave = 0.0, crypt = 0.0, church = 0.0, hospital = 0.0 }[to]; player.bound_c = { mansion = Vector3.ZERO, grave = GRAVE_AT, crypt = CRYPT_AT, church = CHURCH_AT, hospital = HOSPITAL_AT }[to]; player.lamp.light_energy = { mansion = 5.5, grave = 4.0, crypt = 5.0, church = 4.5, hospital = 5.0 }[to]; player.area = Graveyard.AREA if to == "grave" else Rect2()
 
 func _open_grave() -> void:
 	var c := mansion.center(mansion.boss); var at := gate_spot(mansion.boss); var p := Arenas.portal(self, at, Game.COL.soul, 1.7, atan2(c.x - at.x, c.z - at.z)); add_gate(at, "ABRIR O CEMITÉRIO", func(): _enter_grave(at, p)); Sfx.play("portal", 1); hud.toast("Um portal verde se abriu na Ala Norte. Ele leva ao cemitério, sem volta.", Game.COL.soul, 6.5)
@@ -285,6 +290,12 @@ func _enter_church(at := Vector3.INF, p: Node3D = null) -> void:
 		_church_in()
 		, at, Church.PALE, p)
 func _church_in() -> void: _plain(); Sfx.music("loop_church", .0); arena_at = CHURCH_AT; arena_r = 9.4; Game.reach(3); inter = inter.filter(func(i): return i.text == "TOCAR SINO"); hud.title("IGREJA VESPER", "Toque os três sinos")
+func _enter_hospital(at := Vector3.INF, p: Node3D = null) -> void:
+	hospital_root = Hospital.build(self, HOSPITAL_AT); _switch("hospital", HOSPITAL_AT + Hospital.START, 0, func():
+		if is_instance_valid(church_root): church_root.queue_free(); church_root = null
+		_hospital_in()
+		, at, Hospital.COLD, p)
+func _hospital_in() -> void: _plain(); Sfx.music("loop_hospital", .0); arena_at = HOSPITAL_AT; arena_r = 8.9; Game.reach(4); inter = inter.filter(func(i): return i.text in ["LIGAR ENERGIA", "PEGAR REMÉDIOS"]); hud.title("HOSPITAL VESPER", "Religue os três quadros de luz"); later(5.0, func(): if stage == "hospital": Sfx.play("whisper", 1, .7); hud.toast("\"Próximo paciente, dirija-se ao centro cirúrgico.\"", Hospital.COLD, 4))
 func boss_falls() -> void:
 	_goal(); hud.toast(CHIEFS[boss.id].fall, boss.tint, 8); for m in get_tree().get_nodes_in_group("foes"): if m is Minion: m.die(false)
 ## O Coveiro levanta quando o caçador chega à praça.
@@ -303,10 +314,12 @@ func _boss_dead(f: Foe, _c: bool) -> void:
 	if CHIEFS.has(f.id): _absorb(f)
 	if f.id == "mae":
 		Game.reach(3); _goal(); later(2.0, func(): var q := CRYPT_AT + Vector3(-3.4, 0, -3); var g := Arenas.portal(self, q, Church.PALE, 1.9); Sfx.play("bell", .8, .7, 0); hud.toast("Um sino toca lá em cima. Suba à igreja, ou saia pelo portal azul com o que já ganhou.", Church.PALE, 7); add_gate(q, "SUBIR À IGREJA", func(): _enter_church(q, g)))
+	if f.id == "sineiro":
+		Game.reach(4); _goal(); later(2.0, func(): var q := CHURCH_AT + Vector3(-3.4, 0, -3); var g := Arenas.portal(self, q, Hospital.COLD, 1.9); Sfx.play("flat", .7, 1, 0); hud.toast("Um aparelho apita longe daqui. Siga para o hospital, ou saia pelo portal azul com o que já ganhou.", Hospital.COLD, 7); add_gate(q, "IR AO HOSPITAL", func(): _enter_hospital(q, g)))
 	if f.id == "gravedigger":
 		Game.reach(2); grave_won = true; grave_root.open_back(); _goal(); later(1.6, func():
 			grave_root.open_crypt(); var q := GRAVE_AT + Graveyard.DOOR; var g := Arenas.portal(self, q + Vector3.UP * .55, Color(1, .55, .2), 1.9); hud.toast("A porta da cripta se abriu. Desça, ou saia pelo portal azul com o que já ganhou.", Color(1, .7, .4), 7); add_gate(q, "DESCER À CRIPTA", func(): _enter_crypt(q, g)))
-	var fid := f.id; later(3, func(): var p: Vector3 = arena_at + { gravedigger = Vector3(8, 0, 3), mae = Vector3(3.4, 0, -3) }.get(fid, Vector3(0, 0, -3)); Arenas.portal(self, p, Game.COL.tech, 1.8); Sfx.play("portal"); add_gate(p, "EXTRAIR", _ascend.bind(p)); if fid == "sineiro": hud.toast("Os sinos se calaram. Extraia-se."))
+	var fid := f.id; later(3, func(): var p: Vector3 = arena_at + { gravedigger = Vector3(8, 0, 3), mae = Vector3(3.4, 0, -3), sineiro = Vector3(3.4, 0, -3) }.get(fid, Vector3(0, 0, -3)); Arenas.portal(self, p, Game.COL.tech, 1.8); Sfx.play("portal"); add_gate(p, "EXTRAIR", _ascend.bind(p)); if fid == "cirurgiao": hud.toast("O aparelho parou de apitar. Extraia-se."))
 
 func _ascend(at: Vector3) -> void:
 	switching = true; player.locked = true; player.iframe = 9; Sfx.play("warp", 1, 1, 0); hud.warp_color(Game.COL.tech); var t := create_tween().set_parallel(); t.tween_property(player, "global_position", Vector3(at.x, player.global_position.y, at.z), .8).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC); t.tween_property(player, "portal_k", 1.0, .9); t.tween_property(hud, "warp", 1.0, .9); t.tween_property(hud, "tunnel", 1.0, .5).set_delay(.6)
@@ -347,7 +360,7 @@ func _physics_process(dt: float) -> void:
 	for o in orbs.duplicate():
 		var n: Node3D = o.node; o.t -= dt
 		if o.h and o.t > 2.2: o.v = o.v.lerp((pc - n.global_position).normalized() * o.v.length(), dt * 1.6)
-		var nx: Vector3 = n.global_position + o.v * dt; if stage in ["mansion", "crypt", "church"] and not player.clear_line(n.global_position, nx): o.t = 0
+		var nx: Vector3 = n.global_position + o.v * dt; if stage in ["mansion", "crypt", "church", "hospital"] and not player.clear_line(n.global_position, nx): o.t = 0
 		n.global_position = nx; var vw := (player.cam.global_position - nx).normalized(); var vp: Vector3 = o.v - vw * o.v.dot(vw); var fs: float = vp.length() / maxf(.1, o.v.length()); var ax := vp.normalized() if fs > .05 else player.cam.global_basis.x; var ln := .24 + .85 * fs
 		n.global_basis = Basis(ax * ln, vw.cross(ax) * .24, vw); o.m.set_shader_parameter("lean", Vector2(1.0 - .24 / ln, ln / .24))
 		if n.global_position.distance_to(pc) < .68 and player.hurt(o.d, o.v.normalized()): o.t = 0
@@ -373,6 +386,7 @@ func _physics_process(dt: float) -> void:
 	elif stage == "grave": grave_root.tick(dt)
 	elif stage == "crypt": crypt_root.tick(dt)
 	elif stage == "church": church_root.tick(dt)
+	elif stage == "hospital": hospital_root.tick(dt)
 
 func _waves(dt: float) -> void:
 	if not fighting: return
