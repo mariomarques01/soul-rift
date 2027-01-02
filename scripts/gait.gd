@@ -15,6 +15,7 @@ const STYLE := {
 	ceifador = { m = "fly", lean = 6.5, bank = 5.0, hov = .05, arm = 4.5 },
 	necromante = { m = "fly", lean = 5.5, bank = 5.5, hov = .05, arm = 4.0 },
 	bride = { m = "fly", lean = 6.0, bank = 6.5, hov = .05, arm = 5.0 },
+	sineiro = { m = "fly", lean = 4.0, bank = 6.0, hov = .12, arm = 3.0 },
 	mae = { m = "fly", lean = 3.0, bank = 2.5, hov = .09, arm = 2.0 },
 	observer = { m = "fly", lean = 4.5, bank = 5.0, hov = .07, arm = 4.5 },
 	rastejante = { m = "crawl" },

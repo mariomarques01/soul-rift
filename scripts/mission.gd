@@ -45,6 +45,7 @@ var fighting := false
 var boss: Foe
 var beaten: Array = []     # chefes vencidos nesta missão
 var crypt_root: Catacomb
+var church_root: Church
 var arena_at := GRAVE_AT
 var arena_r := 16.0
 var grave_won := false
@@ -70,10 +71,16 @@ var ghost: Foe            # quem está assombrando agora
 const RIFT_AT := Vector3(0, 0, 400)
 const GRAVE_AT := Vector3(400, 0, 0)
 const CRYPT_AT := Vector3(800, 0, 0)
+const CHURCH_AT := Vector3(1200, 0, 0)
+## Chefes que não morrem com tiro: falas, título e o que fazer no fim.
+const CHIEFS := {
+	mae = { t = ["A MÃE DA CRIPTA", "Todos os mortos desta casa são filhos dela"], say = ["", "", "\"Fiquem quietos. A mãe está aqui.\"", "\"NINGUÉM SAI DO MEU COLO!\""], goal = "Leve a alma da Mãe", fall = "Ela não morre com bala. Chegue perto e segure CAPTURAR.", mus = "loop_rift" },
+	sineiro = { t = ["O SINEIRO", "Preso à própria corda. O sino nunca parou."], say = ["", "", "\"Ajoelhe-se. A missa começou.\"", "\"A ÚLTIMA BADALADA É SUA!\""], goal = "Leve a alma do Sineiro", fall = "A corda não o deixa morrer. Chegue perto e segure CAPTURAR.", mus = "loop_church" },
+}
 
 func _ready() -> void:
 	first_run = Game.runs == 0
-	we = WorldEnvironment.new(); add_child(we); for k in ["mansion", "rift", "grave", "crypt"]: envs[k] = Mats.environment(k)
+	we = WorldEnvironment.new(); add_child(we); for k in ["mansion", "rift", "grave", "crypt", "church"]: envs[k] = Mats.environment(k)
 	we.environment = envs.mansion; Fx.attach(self)
 	for k in Game.captured: caps[k] = 0
 	var rng := RandomNumberGenerator.new(); rng.seed = fixed_seed if fixed_seed else randi(); _cast_roster(rng)
@@ -90,6 +97,7 @@ func _ready() -> void:
 func _resume() -> void:
 	broken = 3
 	if Game.phase == 1: grave_root = Graveyard.build(self, GRAVE_AT); _land("grave", GRAVE_AT + Graveyard.START, 0); _grave_in()
+	elif Game.phase == 3: church_root = Church.build(self, CHURCH_AT); _land("church", CHURCH_AT + Church.START, 0); _church_in()
 	else: crypt_root = Catacomb.build(self, CRYPT_AT); _land("crypt", CRYPT_AT + Catacomb.START, 0); _crypt_in()
 	_goal()
 
@@ -132,8 +140,9 @@ func _make_seal(k: Vector2i) -> void:
 func _goal() -> void:
 	if stage == "mansion": objective = "Quebre os selos  %d/3" % broken if broken < 3 else "Atravesse um portal: não há volta"
 	elif stage == "rift": objective = "Sobreviva à fenda" if fighting else "Pegue o Coração da Fenda"
-	elif boss: objective = "Leve a alma da Mãe" if boss.weak else "Derrote " + Game.ENTITIES[boss.id].name
-	elif stage == "crypt": objective = "Entre no portal de extração" if "mae" in beaten else "Silencie os mortos" if fighting else "Acenda os altares  %d/3" % crypt_root.lit if crypt_root.lit < 3 else "Entre na câmara ao norte"
+	elif boss: objective = CHIEFS[boss.id].goal if boss.weak else "Derrote " + Game.ENTITIES[boss.id].name
+	elif stage == "crypt": objective = "Suba à igreja ou saia pelo portal azul" if "mae" in beaten else "Silencie os mortos" if fighting else "Acenda os altares  %d/3" % crypt_root.lit if crypt_root.lit < 3 else "Entre na câmara ao norte"
+	elif stage == "church": objective = "Entre no portal de extração" if "sineiro" in beaten else "Silencie os mortos" if fighting else "Toque os sinos  %d/3" % church_root.lit if church_root.lit < 3 else "Vá até o altar"
 	elif grave_won: objective = "Desça à cripta ou saia pelo portal azul"
 	else: objective = "Silencie os mortos" if fighting else "Siga pelos corredores  %d/%d" % [grave_root.next, Graveyard.ZONES.size()] if grave_root.next < Graveyard.ZONES.size() else "Vá até a praça da cripta"
 
@@ -176,7 +185,7 @@ func _foe_gone(f: Foe, cap: bool) -> void:
 func _absorb(f: Foe) -> void:
 	if caps[f.id] != 1 or Game.captured[f.id] > 0: return
 	Game.captured[f.id] = maxi(1, Game.captured[f.id]); new_souls.append(f.id); player.cds[f.id] = 0.0; var on := Game.equip_soul(f.id, false); hud.unlock(f.id); hud.toast("%s agora é seu: use o botão novo." % Game.SOULS[f.id].name if on else "%s foi guardada. Equipe no bunker, em PODERES." % Game.SOULS[f.id].name, f.tint.lightened(.3), 5)
-	var n := 0; for k in caps: if not k in ["gravedigger", "mae"] and Game.captured[k] > 0: n += 1
+	var n := 0; for k in caps: if not k in Game.BOSSES and Game.captured[k] > 0: n += 1
 	for q in [["blink", 1], ["burst", 2]]:
 		if n == q[1] and Game.power_lv[q[0]] < Game.MAX_LV: Game.power_lv[q[0]] += 1; unlocked.append(q[0]); player.cds[q[0]] = 0; return
 
@@ -272,7 +281,7 @@ func _land(to: String, pos: Vector3, yaw: float) -> void:
 	stage = to; mansion.visible = to == "mansion"; if rift_root: rift_root.visible = to == "rift"
 	if is_instance_valid(grave_root): grave_root.visible = to == "grave"
 	we.environment = envs[to]; for o in orbs: o.node.queue_free()
-	orbs.clear(); player.snap(pos, yaw); player.bound = { mansion = 0.0, rift = 12.6, grave = 0.0, crypt = 0.0 }[to]; player.bound_c = { mansion = Vector3.ZERO, rift = RIFT_AT, grave = GRAVE_AT, crypt = CRYPT_AT }[to]; player.lamp.light_energy = { mansion = 5.5, rift = 2.5, grave = 4.0, crypt = 5.0 }[to]; player.area = Graveyard.AREA if to == "grave" else Rect2()
+	orbs.clear(); player.snap(pos, yaw); player.bound = { mansion = 0.0, rift = 12.6, grave = 0.0, crypt = 0.0, church = 0.0 }[to]; player.bound_c = { mansion = Vector3.ZERO, rift = RIFT_AT, grave = GRAVE_AT, crypt = CRYPT_AT, church = CHURCH_AT }[to]; player.lamp.light_energy = { mansion = 5.5, rift = 2.5, grave = 4.0, crypt = 5.0, church = 4.5 }[to]; player.area = Graveyard.AREA if to == "grave" else Rect2()
 
 func _enter_rift(m: String, at := Vector3.INF, p: Node3D = null) -> void:
 	rift_root = Node3D.new(); rift_root.position = RIFT_AT; add_child(rift_root); floaters = Arenas.rift(rift_root).floaters
@@ -303,25 +312,34 @@ func _enter_crypt(at := Vector3.INF, p: Node3D = null) -> void:
 		_crypt_in()
 		, at, Color(1, .55, .2), p)
 func _crypt_in() -> void: _plain(); arena_at = CRYPT_AT; arena_r = 8.8; Game.reach(2); inter = inter.filter(func(i): return i.text == "ACENDER ALTAR"); hud.title("CRIPTA VESPER", "Acenda os três altares")
-func mother_falls() -> void:
-	_goal(); hud.toast("Ela não morre com bala. Chegue perto e segure CAPTURAR.", Game.ENTITIES.mae.color, 8); for m in get_tree().get_nodes_in_group("foes"): if m is Minion: m.die(false)
+func _enter_church(at := Vector3.INF, p: Node3D = null) -> void:
+	church_root = Church.build(self, CHURCH_AT); _switch("church", CHURCH_AT + Church.START, 0, func():
+		if is_instance_valid(crypt_root): crypt_root.queue_free(); crypt_root = null
+		_church_in()
+		, at, Church.PALE, p)
+func _church_in() -> void: _plain(); Sfx.music("loop_church", .0); arena_at = CHURCH_AT; arena_r = 9.4; Game.reach(3); inter = inter.filter(func(i): return i.text == "TOCAR SINO"); hud.title("IGREJA VESPER", "Toque os três sinos")
+func boss_falls() -> void:
+	_goal(); hud.toast(CHIEFS[boss.id].fall, boss.tint, 8); for m in get_tree().get_nodes_in_group("foes"): if m is Minion: m.die(false)
 ## O Coveiro levanta quando o caçador chega à praça.
 func wake_boss(at: Vector3, b: Foe = null) -> void:
 	boss = b if b else Gravedigger.new(); add_child(boss); boss.setup(self, player, at); boss.spawn_t = 3.0; boss.home = arena_at; boss.bounds = arena_r - .5; boss.gone.connect(_boss_dead); _goal()
-	if boss is Mother:
-		boss.phase_changed.connect(func(p): hud.toast(["", "", "\"Fiquem quietos. A mãe está aqui.\"", "\"NINGUÉM SAI DO MEU COLO!\""][p], boss.tint)); boss.rise = 1.4
-		later(.7, func(): Sfx.play("scream", 1, .6); Fx.kick(.8); hud.title("A MÃE DA CRIPTA", "Todos os mortos desta casa são filhos dela"); Sfx.music("loop_rift", 1.0)); return
+	if boss is Chief:
+		var k: Dictionary = CHIEFS[boss.id]; boss.phase_changed.connect(func(p): hud.toast(k.say[p], boss.tint)); if boss is Mother: boss.rise = 1.4
+		else: boss.spawn_t = 1.2
+		later(.7, func(): Sfx.play("scream", 1, .6); Fx.kick(.8); hud.title(k.t[0], k.t[1]); Sfx.music(k.mus, 1.0)); return
 	boss.phase_changed.connect(func(p): hud.toast(["", "", "\"Ainda há terra para você.\"", "\"TREZE COVAS! TREZE!\""][p], Game.COL.soul))
 	later(.7, func(): Sfx.play("roar"); Fx.kick(.8); hud.title("O COVEIRO", "Guardião da décima terceira cova"); Sfx.music("loop_mansion", 1.0))
 
 func _boss_dead(f: Foe, _c: bool) -> void:
 	boss = null; beaten.append(f.id); caps[f.id] += 1; Sfx.music("loop_bunker"); for m in get_tree().get_nodes_in_group("foes"): if m is Minion: m.die(false)
 	var k := Game.threat_loot(); gain(int(240 * k), int(25 * k), f.center()); Fx.stop(.25); _goal()
-	if f.id == "mae": _absorb(f)
+	if CHIEFS.has(f.id): _absorb(f)
+	if f.id == "mae":
+		Game.reach(3); _goal(); later(2.0, func(): var q := CRYPT_AT + Vector3(-3.4, 0, -3); var g := Arenas.portal(self, q, Church.PALE, 1.9); Sfx.play("bell", .8, .7, 0); hud.toast("Um sino toca lá em cima. Suba à igreja, ou saia pelo portal azul com o que já ganhou.", Church.PALE, 7); add_gate(q, "SUBIR À IGREJA", func(): _enter_church(q, g)))
 	if f.id == "gravedigger":
 		Game.reach(2); grave_won = true; grave_root.open_back(); _goal(); later(1.6, func():
 			grave_root.open_crypt(); var q := GRAVE_AT + Graveyard.DOOR; var g := Arenas.portal(self, q + Vector3.UP * .55, Color(1, .55, .2), 1.9); hud.toast("A porta da cripta se abriu. Desça, ou saia pelo portal azul com o que já ganhou.", Color(1, .7, .4), 7); add_gate(q, "DESCER À CRIPTA", func(): _enter_crypt(q, g)))
-	var fid := f.id; later(3, func(): var p := arena_at + (Vector3(8, 0, 3) if fid == "gravedigger" else Vector3(0, 0, -3)); Arenas.portal(self, p, Game.COL.tech, 1.8); Sfx.play("portal"); add_gate(p, "EXTRAIR", _ascend.bind(p)); if fid == "mae": hud.toast("A casa ficou em silêncio. Extraia-se."))
+	var fid := f.id; later(3, func(): var p: Vector3 = arena_at + { gravedigger = Vector3(8, 0, 3), mae = Vector3(3.4, 0, -3) }.get(fid, Vector3(0, 0, -3)); Arenas.portal(self, p, Game.COL.tech, 1.8); Sfx.play("portal"); add_gate(p, "EXTRAIR", _ascend.bind(p)); if fid == "sineiro": hud.toast("Os sinos se calaram. Extraia-se."))
 
 func _ascend(at: Vector3) -> void:
 	switching = true; player.locked = true; player.iframe = 9; Sfx.play("warp", 1, 1, 0); hud.warp_color(Game.COL.tech); var t := create_tween().set_parallel(); t.tween_property(player, "global_position", Vector3(at.x, player.global_position.y, at.z), .8).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC); t.tween_property(player, "portal_k", 1.0, .9); t.tween_property(hud, "warp", 1.0, .9); t.tween_property(hud, "tunnel", 1.0, .5).set_delay(.6)
@@ -362,7 +380,7 @@ func _physics_process(dt: float) -> void:
 	for o in orbs.duplicate():
 		var n: Node3D = o.node; o.t -= dt
 		if o.h and o.t > 2.2: o.v = o.v.lerp((pc - n.global_position).normalized() * o.v.length(), dt * 1.6)
-		var nx: Vector3 = n.global_position + o.v * dt; if stage in ["mansion", "crypt"] and not player.clear_line(n.global_position, nx): o.t = 0
+		var nx: Vector3 = n.global_position + o.v * dt; if stage in ["mansion", "crypt", "church"] and not player.clear_line(n.global_position, nx): o.t = 0
 		n.global_position = nx
 		if n.global_position.distance_to(pc) < .68 and player.hurt(o.d, o.v.normalized()): o.t = 0
 		if o.t <= 0: Fx.spark(n.global_position, o.c, .5); n.queue_free(); orbs.erase(o)
@@ -386,6 +404,7 @@ func _physics_process(dt: float) -> void:
 	if stage == "mansion": _rooms()
 	elif stage == "grave": grave_root.tick(dt)
 	elif stage == "crypt": crypt_root.tick(dt)
+	elif stage == "church": church_root.tick(dt)
 	if mod == "hunger" and fighting: player.add_corruption(dt * 1.6)
 	_drift(dt)
 

@@ -37,7 +37,7 @@ func _flare(c: Color) -> void:
 	Soulfx.motes(w, h + fwd() * .25, c, 16, Vector2(.018, .05), { direction = fwd() + Vector3.UP * .2, spread = 40.0, initial_velocity_min = 2.0, initial_velocity_max = 6.0, lifetime = .5 })
 ## Aparição do dono da alma, translúcida, por um instante.
 func _ghost(id: String, at: Vector3, yaw: float, pose: Dictionary, dur: float, move := Vector3.ZERO) -> SpectreModel:
-	var b := Mother.model() if id == "mae" else Wraith.model(id); p.mission.add_child(b); _keep(b); b.mat.set_shader_parameter("rim_col", col(id)); b.mat.set_shader_parameter("add_col", Vector3(col(id).r, col(id).g, col(id).b) * .10); b.set_pose(pose, 300); b.global_position = at; b.rotation.y = yaw
+	var b := Mother.model() if id == "mae" else Sineiro.model() if id == "sineiro" else Wraith.model(id); p.mission.add_child(b); _keep(b); b.mat.set_shader_parameter("rim_col", col(id)); b.mat.set_shader_parameter("add_col", Vector3(col(id).r, col(id).g, col(id).b) * .10); b.set_pose(pose, 300); b.global_position = at; b.rotation.y = yaw
 	_run(dur, func(u, _dt): if is_instance_valid(b): b.global_position = at + move * (1 - pow(1 - u, 3)); b.mat.set_shader_parameter("dissolve", maxf(smoothstep(.45, 1.0, u), 1 - smoothstep(0, .12, u))), func(): b.queue_free())
 	return b
 func _floor(v: Vector3) -> Vector3: return Vector3(v.x, p.global_position.y, v.z)
@@ -240,6 +240,23 @@ func _mae(d: float) -> bool:
 		p.heal(dt * 9); if u * 7 < s.n + 1: return
 		s.n += 1; Fx.kick(.15)
 		for f in a: if ok(f): f.hit(d, Vector3.ZERO); Fx.ring(f.global_position, c, 1.6, .35, 1.2); Fx.spark(f.center(), c, .8))
+	return true
+
+# ---- Sineiro: um sino gigante cai e badala três vezes
+func _sineiro(d: float) -> bool:
+	var a := prey(13); var w := p.mission; var g := _floor(a[0].global_position) if a else _reach(fwd(), 5.0); g.y = p.global_position.y; var c := Color(1.0, .74, .34); var c2 := col("sineiro"); var s := { n = 0 }; var bm := StandardMaterial3D.new(); bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; bm.albedo_color = Color(.62, .46, .22, .72); bm.metallic = .5; bm.roughness = .35; bm.cull_mode = BaseMaterial3D.CULL_DISABLED; bm.rim_enabled = true; bm.rim = 1.0; bm.emission_enabled = true; bm.emission = Color(.85, .48, .12); bm.emission_energy_multiplier = .55
+	var n := Node3D.new(); w.add_child(n); _keep(n); n.global_position = g; n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; var b := Mats.mesh(Church.bell(), bm, Vector3(0, 9, 0), n); b.scale = Vector3.ONE * 1.75; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var l := Mats.omni(c, 2, 10, Vector3(0, 2, 0), n); Fx.sigil(g, c, 2.6, 1.0, 1.6); Fx.pillar(g, c, 1.5, 8, .6); Sfx.play("charge", .8, .7); _ghost("sineiro", g + p.cam.global_basis.x * 2.2 - fwd() * .6, p.yaw + PI * .1, Sineiro.LIFT, 2.2)
+	_run(2.5, func(u, _dt):
+		if not is_instance_valid(n): return
+		var t: float = u * 2.5; b.position.y = 9 * (1 - pow(clampf(t / .42, 0, 1), 3)); b.rotation.z = .10 * sin(t * 14) * clampf(t - .42, 0, 1) * (2.5 - t); l.light_energy = 2 + 4 * absf(sin(t * 4)); bm.albedo_color.a = .72 * (1 - smoothstep(2.05, 2.5, t))
+		if s.n < 3 and t > .42 + .62 * s.n:
+			s.n += 1; var r: float = 3.0 + 2.2 * s.n; Sfx.play("bell", 1.1, 1.0 - .1 * s.n, 0); Fx.kick(.7); Fx.ring(g, c, r, .6, 2.4); Soulfx.shell(w, g + Vector3.UP * 1.3, c, r * .6, .55); w.cut_orbs(g, r)
+			if s.n == 1: Sfx.play("slam", 1.1, .7); Fx.stop(.06); Soulfx.crack(w, g, c, 4.6, 3.0); Soulfx.smoke(w, g, Color(.34, .31, .28), 1.3, 6, 1.0); Fx.flash(g + Vector3.UP, c, 13, 13, .5); Soulfx.motes(w, g + Vector3.UP * .2, c, 50, Vector2(.04, .14), { initial_velocity_min = 3.0, initial_velocity_max = 9.0, spread = 80.0 })
+			for f: Foe in get_tree().get_nodes_in_group("foes"):
+				var q := f.global_position - g; q.y = 0; if f.weak or f.spawn_t > .3 or q.length() > r: continue
+				f.exposed = maxf(f.exposed, 1.0); if not f.big: f._unline(); f.stun = maxf(f.stun, 1.1)
+				f.hit(d * (1.6 if s.n == 1 else 1.0), q, s.n == 1, 2.0)
+		, func(): if is_instance_valid(n): n.queue_free())
 	return true
 
 # ---- Infernal: investida que deixa o chão em chamas

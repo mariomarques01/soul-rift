@@ -4,7 +4,7 @@ Ação sobrenatural em primeira pessoa para celular: capture fantasmas, use os p
 Feito em **Godot 4.7.2** (renderizador Compatibility), jogável no navegador, Android e iOS.
 
 ## Uma partida
-Bunker → Mansão Vesper (salas sorteadas) → quebrar 3 selos → fenda opcional → Cemitério e O Coveiro → Cripta (3 altares) e a Mãe da Cripta → extração.
+Bunker → Mansão Vesper (salas sorteadas) → quebrar 3 selos → fenda opcional → Cemitério e O Coveiro → Cripta (3 altares) e a Mãe da Cripta → Igreja (3 sinos) e O Sineiro → extração.
 O progresso só anda para a frente: a missão seguinte começa na última fase alcançada (`Game.phase`).
 Dá para extrair antes, a partir do primeiro selo. Ao cair, você perde 65% do que juntou.
 
@@ -24,7 +24,7 @@ Dá para extrair antes, a partir do primeiro selo. Ao cair, você perde 65% do q
 ## Pastas
 - `scripts/` regras e telas: `mission.gd` (partida), `player.gd`, `foe.gd` (base das entidades), `scares.gd` (diretor de sustos), `hud.gd`, `hub.gd`
 - `shaders/` tudo que é superfície, névoa, portal e tela
-- `tools/sculpt*.py` e `tools/human.py` (precisa do MakeHuman clonado em `$MAKEHUMAN`) esculpem as entidades e geram os `.glb`; `tools/gen_sfx.py` e `tools/real_sfx.py` geram os sons
+- `tools/sculpt*.py` e `tools/human.py` (precisa do MakeHuman clonado em `$MAKEHUMAN`) esculpem as entidades e geram os `.glb`; `tools/gen_sfx.py`, `tools/church_sfx.py` e `tools/real_sfx.py` geram os sons
 - `tests/run.sh` regras + robô que joga partidas inteiras (`GODOT=/caminho/godot tests/run.sh`)
 
 ## Publicação

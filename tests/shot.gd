@@ -8,7 +8,7 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args(); Game.persist = false; var out: String = a[1]; var k: String = a[0]
 	get_window().size = Vector2i(1560, 720)
 	if k.begins_with("hub"):
-		Game.captured.merge({ observer = 2, bride = 1, gravedigger = 1, ceifador = 1, crianca = 2, infernal = 1 }, true); Game.power_lv.blink = 2; Game.credits = 640; Game.essence = 48; Game.threat_max = 3; Game.phase = 2 if k == "hub_mission" else 0
+		Game.captured.merge({ observer = 2, bride = 1, gravedigger = 1, ceifador = 1, crianca = 2, infernal = 1 }, true); Game.power_lv.blink = 2; Game.credits = 640; Game.essence = 48; Game.threat_max = 3; Game.phase = 3 if k == "hub_mission" else 0
 		var h := Hub.new(); add_child(h); await _w(1.5); if k != "hub": h.show_tab(k.trim_prefix("hub_"))
 		await _w(2.5); _save(out); return
 	Game.runs = 1
@@ -67,12 +67,12 @@ func _ready() -> void:
 			elif k == "pure": await _w(.1)
 			elif k == "dome": p.rites.sanctuary(); await _w(1.1)
 			else: await _w(1.2)
-		"soul_observer", "soul_bride", "soul_crianca", "soul_sem_rosto", "soul_bruxa", "soul_ceifador", "soul_carcereiro", "soul_necromante", "soul_imitador", "soul_rastejante", "soul_devorador", "soul_infernal", "soul_mae":
+		"soul_observer", "soul_bride", "soul_crianca", "soul_sem_rosto", "soul_bruxa", "soul_ceifador", "soul_carcereiro", "soul_necromante", "soul_imitador", "soul_rastejante", "soul_devorador", "soul_infernal", "soul_mae", "soul_sineiro":
 			var c := m.mansion.center(m.mansion.start); var id := k.trim_prefix("soul_"); p.god = true; Game.captured[id] = 1; Game.souls = [id, "bruxa" if id != "bruxa" else "ceifador"]; Game.captured.bruxa = 1; p.snap(c + Vector3(0, 0, 3.5), 0); m.haunt_t = 999
 			for x in [-1.3, 1.2]: var f := m.spawn("ceifador", c + Vector3(x, 0, -1.6 + x * .3), c, 5); f.stun = 99; f.hp_max = 9999; f.hp = 9999
 			await _w(1.5); Game.opt.autofire = false; p.cam_pitch = -.1; p.cmd.soul0 = true; await _w(.05); p.cmd.soul0 = false
 			if id == "imitador": p.cmd.fire = true
-			m.hud.ttl[2] = 0; m.hud.toasts.clear(); await _w({ observer = .8, bride = .68, crianca = .4, sem_rosto = 1.0, bruxa = .55, ceifador = .20, carcereiro = .55, necromante = 1.0, imitador = .9, rastejante = .50, devorador = 1.3, infernal = .9, mae = .8 }[id])
+			m.hud.ttl[2] = 0; m.hud.toasts.clear(); await _w({ observer = .8, bride = .68, crianca = .4, sem_rosto = 1.0, bruxa = .55, ceifador = .20, carcereiro = .55, necromante = 1.0, imitador = .9, rastejante = .50, devorador = 1.3, infernal = .9, mae = .8, sineiro = .55 }[id])
 			if id == "infernal": p.snap(p.global_position, PI); await _w(.1)
 		"cap2", "cap3", "cap4": # captura: fim do puxão, implosão, chegada na mão
 			var c := m.mansion.center(m.mansion.start); p.god = true; p.snap(c + Vector3(0, 0, 3), 0); var f := m.spawn("bruxa", c + Vector3(0, 0, -1.2), c, 5); await _w(1.3); f.hit(f.hp * .9, Vector3.FORWARD); await _w(.3); p.cmd.use = true
@@ -108,6 +108,25 @@ func _ready() -> void:
 				elif k == "cr_maos": z.call("maos"); await _w(1.45)
 				elif k == "cr_weep": z.call("pranto"); b.set("st", 1.0); await _w(.35)
 				elif k == "cr_fall": p.pitch = .1; b.hp = 5; b.hit(20, Vector3.ZERO); p.snap(b.global_position + Vector3(0, 0, 4.0), 0); await _w(1.2)
+	elif k.begins_with("ch_"):
+		m.broken = 3; p.god = true; m.roster = ["bruxa", "ceifador", "necromante", "carcereiro"]; m._enter_church(); await _w(4.2); var y := m.church_root; y.storm = 999; y.odd = 999; m.hud.toasts.clear(); var go := func(v: Vector3, yw: float): p.snap(Mission.CHURCH_AT + v, yw); m.hud.toasts.clear()
+		match k:
+			"ch_in": await _w(.3)
+			"ch_see", "ch_look", "ch_stand": go.call(Vector3(0, 0, 38.6) if k == "ch_look" else Vector3(0, 0, 31.5) if k == "ch_stand" else Vector3(0, 0, 41), -.45 if k != "ch_see" else 0.0); await _w(.3); y.act = { ch_see = 0, ch_look = 1, ch_stand = 2 }[k]; y.flash(); await _w(.10)
+			"ch_aisle": go.call(Vector3(-9.0, 0, 41), -.12); await _w(.4)
+			"ch_bell": go.call(Vector3(-8.0, 0, 38.5), .15); p.pitch = .3; p.cam_pitch = .3; await _w(.4)
+			"ch_ring": go.call(Vector3(-8.6, 0, 36.5), .0); y._toll(0); await _w(1.1)
+			"ch_box": go.call(Vector3(-7.9, 0, 33.0), .35); await _w(.2); y.rouse(["bruxa"], Callable()); await _w(2.05)
+			"ch_glass": go.call(Vector3(-4.9, 0, 25.0), PI / 2 - .25); await _w(.2); y.busy = true; y.alive = 1; y._crash(y.panes.filter(func(q): return q.pos.x < 0 and q.pos.z == 27)[0], "ceifador"); await _w(.95)
+			"ch_pew": go.call(Vector3(0, 0, 41), 0.0); await _w(.2); y.hurl(p.global_position, 5, 1.0); await _w(1.15)
+			"ch_altar": y.opened = false; go.call(Vector3(0, 0, 13), 0.0); await _w(.4)
+			_:
+				y.opened = true; go.call(Vector3(0, 0, 4.5), 0.0); await _w(3.9 if k == "ch_wake" else 6.5); var b: Sineiro = m.boss; var z := func(q: String): b.cool = 9; b.last = q; b.did = false; b.n = 0; b.position = Mission.CHURCH_AT + Vector3(0, 0, -2.5); b.yaw = 0; b._pick(); b.last = q; b.did = false; b.n = 0; b.go(q); p.snap(Mission.CHURCH_AT + Vector3(0, 0, 4.0), 0)
+				if k == "ch_boss": Game.opt.autofire = false; await _w(1.5); b.stun = 9; b.go("idle"); p.snap(b.global_position + Vector3(0, 0, 4.0), 0); b.rotation.y = .2; b.body.set_pose(Sineiro.IDLE); m.hud.visible = false; p.cam.cull_mask &= ~(1 << 11); p.pitch = .16; await _w(1.0); print("MACE ", b.mace.global_transform, " vis ", b.mace.is_visible_in_tree(), " hand ", b.bone("hand.r"), " st ", b.state, " links ", b.links.multimesh.visible_instance_count)
+				elif k == "ch_hammer": z.call("martelo"); await _w(1.02)
+				elif k == "ch_spin": z.call("giro"); await _w(1.5)
+				elif k == "ch_noose": z.call("forca"); await _w(1.75)
+				elif k == "ch_fall": b.hp = 5; b.hit(20, Vector3.ZERO); p.snap(b.global_position + Vector3(0, 0, 4.0), 0); await _w(1.4)
 	_save(out)
 func Arenas_at() -> Vector3: return Mission.GRAVE_AT + Vector3(0, 0, -1)
 func _w(t: float) -> void: await get_tree().create_timer(t).timeout

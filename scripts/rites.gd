@@ -8,7 +8,7 @@ const BLOOD := Color("ff2a1c")
 const SIG_R := 2.1
 const T_OK := 3.5          # duração do ritual até virar cinzas
 const T_FAIL := 2.5        # até o pentagrama se quebrar
-const RESIST := { mae = "Mãe de todos os mortos", bride = "Pacto de sangue", gravedigger = "Alma enterrada", sem_rosto = "Sem rosto, sem nome", carcereiro = "Preso ao inferno", imitador = "Alma falsa", devorador = "O vórtice engole a luz" } # a luz sozinha não basta
+const RESIST := { sineiro = "Preso à própria corda", mae = "Mãe de todos os mortos", bride = "Pacto de sangue", gravedigger = "Alma enterrada", sem_rosto = "Sem rosto, sem nome", carcereiro = "Preso ao inferno", imitador = "Alma falsa", devorador = "O vórtice engole a luz" } # a luz sozinha não basta
 var p: Player
 var kind := ""            # purify | miss | photo | snap | trap
 var t := 0.0

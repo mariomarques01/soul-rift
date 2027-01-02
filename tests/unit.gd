@@ -22,7 +22,13 @@ func _save() -> void:
 	Game.restore({ captured = { bruxa = 2, ceifador = 1, infernal = 1 }, souls = ["bruxa", "bruxa"] }); ok(Game.souls == ["bruxa", ""], "alma repetida sai"); Game.restore({ souls = ["devorador", 7] }); ok(Game.souls == ["", ""], "alma não capturada sai"); Game.restore({ souls = "x" }); ok(Game.souls == ["", ""], "almas corrompidas não quebram")
 	Game.restore({ captured = { bruxa = 2 } }); ok(Game.souls.size() == 2 and not "" in Game.souls, "save antigo já vem com almas equipadas"); Game.souls = ["bruxa", "ceifador"]; ok(not Game.equip_soul("infernal", false) and Game.equip_soul("infernal") and Game.souls == ["ceifador", "infernal"], "troca de alma"); ok(JSON.parse_string(JSON.stringify(Game.snapshot())).souls == ["ceifador", "infernal"], "almas salvas")
 	# fases: só para a frente, e a partida seguinte começa na última alcançada
-	Game.phase = 0; Game.reach(1); Game.reach(0); ok(Game.phase == 1, "fase não volta"); ok(int(JSON.parse_string(JSON.stringify(Game.snapshot())).phase) == 1, "fase salva"); Game.restore({ phase = 9.0 }); ok(Game.phase == 2, "fase inválida é limitada"); Game.phase = 0; Game.restore({ captured = { gravedigger = 1 } }); ok(Game.phase == 2, "save antigo que venceu o Coveiro segue na cripta"); Game.phase = 0
+	Game.phase = 0; Game.reach(1); Game.reach(0); ok(Game.phase == 1, "fase não volta"); ok(int(JSON.parse_string(JSON.stringify(Game.snapshot())).phase) == 1, "fase salva"); Game.restore({ phase = 9.0 }); ok(Game.phase == Game.PHASES.size() - 1, "fase inválida é limitada"); Game.phase = 0; Game.restore({ captured = { gravedigger = 1 } }); ok(Game.phase == 2, "save antigo que venceu o Coveiro segue na cripta"); Game.restore({ phase = 2.0, captured = { mae = 1 } }); ok(Game.phase == 3, "save que venceu a Mãe segue na igreja"); Game.captured.mae = 0; Game.captured.gravedigger = 0; Game.phase = 0
+	var ig := Church.new(); ig.plan()
+	for a in Church.BELLS.map(func(b): return b + Vector3(.75, 0, 0)) + [Vector3(0, 0, 1)]: # dá para chegar a pé em cada sino e no altar
+		var c := Church.START; var i := 0
+		while c.distance_to(a) > 1.3 and i < 90: i += 1; c = ig.path(c, a)
+		ok(c.distance_to(a) <= 1.3, "igreja: caminho até %s" % a)
+	ig.free()
 	Game.captured = c0; Game.souls = ["", ""]
 func _economy() -> void:
 	Game.credits = 249; ok(not Game.buy_weapon("shotgun"), "sem crédito não compra"); Game.credits = 250; ok(Game.buy_weapon("shotgun") and Game.credits == 0 and Game.weapon_lv.shotgun == 1, "compra"); Game.power_lv.burst = 0; Game.essence = 999; ok(not Game.buy_power("burst"), "poder selado não melhora")

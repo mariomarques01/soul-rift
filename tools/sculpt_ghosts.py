@@ -332,10 +332,29 @@ def mae():
     for r_ in(.24,.43): g.add(tube([hc+V(np.sin(t),np.cos(t),0)*r_+V(0,0,-.05) for t in np.linspace(-2.0,2.0,21)],.011,.011,(.30,.22,.11),n=44,m=6,bone='head'))
     hd=[q for q in(a,)]; g.hair(70,(.5,1.0),(.05,.04,.045),curtain=.35,w=(.008,.016),spread=.08); g.ring('sk','hips',hd,g.hp+.02,.02,8,2); g.save(False)
 
+def sineiro():
+    """O Sineiro: enforcado na corda do próprio sino. Batina rasgada, cordas enroladas no corpo, pescoço quebrado."""
+    def P(h,P): P['neck02']=about((0,0,1),14); P['head']=about((0,0,1),16)
+    g=Ghost('sineiro',{**mk('male',.75,'average','min'),**gaunt(1.35),**face(1.2,1.),'neck/neck-scale-vert-incr':1.2},2.85,jaw=13,pose=P); h=g.h; c=(.10,.105,.125); rc=(.34,.28,.19); low=('fore.l','fore.r','hand.l','hand.r','fing.l','fing.r'); g.skin((.33,.35,.37),both(bare(g.sh-.03),fore),eye=(.55,.85,1.),esz=.007,bruise=(.20,.16,.24))
+    g.shell(lambda fc,h:(fc[:,1]>g.hp+.05)&(fc[:,1]<g.sh+.03)&(h.fw(*low)<.1),.018,c,.007); a=g.drape(g.sh-.22,-.05,torso(g,.5,g.sh-.1),c,nu=90,nv=24,off=.022,fold=.045,fr=12,flare=.24,hem=.26,tear=(.0,1.15)); b=g.drape(g.sh+.06,g.hp+.25,(g.w(*low)<.2)&(h.dp[:,1]<g.sh+.05),V(*c)*.7,nu=72,nv=12,off=.03,fold=.03,fr=9,flare=.10,tear=(.05,1.1),hem=.2,neck=.42); g.sleeve(c,r0=.08,r1=.15,drop=.30,tear=(.05,1.05),fold=.018)
+    nk=V(*g.B['head'][1]); R=.072
+    for k in range(4): g.add(g.near(tube([nk+V(np.sin(t)*R*1.05,-.02+.024*k-.018*np.cos(t),np.cos(t)*R*1.15+.004) for t in np.linspace(0,2*np.pi,13)],.014,.014,rc,n=26,m=6)))
+    g.ball(nk+V(R*.9,.03,-.06),.034,rc,'upper'); X=a.p
+    for k in range(4): # cordas no tronco
+        y0=g.sh-.16-.17*k; pts=[]
+        for t in np.linspace(0,2*np.pi,15): d=V(np.sin(t),0,np.cos(t)); y=y0+.07*np.sin(t+k*1.7); m=(np.abs(h.dp[:,1]-y)<.05)&(g.w(*low)<.2)&(g.w('arm.l','arm.r')<.5); pts.append(V(0,y,0)+d*(float((h.dp[m]@d).max())+.050))
+        g.add(g.near(tube(pts,.017,.017,rc,n=34,m=6)))
+    for q in('.l','.r'): # pulsos amarrados, pontas soltas
+        K=V(*g.B['hand'+q][1])
+        for k in range(3): g.add(tube([K+V(np.sin(t)*.046,.03+.028*k,np.cos(t)*.046) for t in np.linspace(0,2*np.pi,11)],.013,.013,rc,n=18,m=5,bone='fore'+q))
+        g.add(tube([K+V(.03,.04,.03),K+V(.05,-.25,.03),K+V(.03,-.55,-.02),K+V(.05,-.8,.0)],.013,.009,rc,n=18,m=5,bone='fore'+q))
+    for i in range(12): t=g.rng.uniform(0,6.28); d=V(np.sin(t),0,np.cos(t)); g.rag(d*V(.24,0,.17)+V(0,g.rng.uniform(g.hp-.1,g.sh-.2),0),g.rng.uniform(.5,1.0),g.rng.uniform(.03,.07),c,d*.35,side=(np.cos(t),0,-np.sin(t)))
+    g.hair(70,(.12,.42),(.16,.16,.17),w=(.007,.014),spread=.05); g.ring('sk','hips',[a],g.hp+.02,.02,8,2); g.save(False)
+
 def braco():
     """Braço solto que sai das paredes e do chão da cripta: cotovelo na origem, mão para +Z."""
     def P(h,P): P['wrist.L']=((.30,-.90,.30),'finger3-1.L')
     g=Ghost('braco',{**mk('male',.8,'min','min'),**gaunt(1.3)},2.0,pose=P); h=g.h; m=(h.G=='body')&(h.fw('fore.l','hand.l','fing.l')>.35); q=h.part(m,(.44,.44,.46)); raw=q.raw; v,t=fast_simplification.simplify(q.p.astype('f4'),q.t.astype('i4'),target_reduction=.55,agg=4); i=cKDTree(q.p).query(v)[1]; A,Z=V(*g.B['fore.l'][1]),V(*g.B['hand.l'][1]); ax=unit(Z-A); n1=unit(np.cross(V(0,0,1),ax)); n2=np.cross(ax,n1); R=np.stack([n1,n2,ax],1); L=(v-A)@R; k=sstep(.16,-.02,L[:,2])[:,None]; c=q.c[i].copy(); c[:,:3]=c[:,:3]*(.55+.45*sstep(-.05,.5,L[:,2])[:,None])*(1-.8*k); tip=sstep(.36,.46,L[:,2])[:,None]; c[:,:3]*=1-.45*tip; e=Part(L.astype(np.float32),(q.n[i]@R).astype(np.float32),c,np.zeros((len(v),2)),t); e.W=None; e.bone='root'; e.uv2=raw[i]; g.parts=[e]; g.B={'root':(None,(0,0,0),(0,0,.3))}; print('mão até z',round(float(L[:,2].max()),2)); g.save(True)
 
 if __name__=='__main__':
-    for k in sys.argv[1:] or ['observer','bruxa','ceifador','carcereiro','necromante','imitador','rastejante','devorador','infernal','mae','braco']: globals()[k]()
+    for k in sys.argv[1:] or ['observer','bruxa','ceifador','carcereiro','necromante','imitador','rastejante','devorador','infernal','mae','sineiro','braco']: globals()[k]()

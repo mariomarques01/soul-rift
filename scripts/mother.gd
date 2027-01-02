@@ -1,7 +1,6 @@
-class_name Mother extends Foe
+class_name Mother extends Chief
 ## Chefe da Cripta: a Mãe de todos os mortos. Três fases; depois do pranto ela se curva e fica exposta.
 
-signal phase_changed(n: int)
 const REACH := { chest = Vector3(10, 0, 0), head = Vector3(6, 0, 10), jaw = Vector3(10, 0, 0), "arm.l" = Vector3(-78, 0, 20), "fore.l" = Vector3(-16, 0, 0), "hand.l" = Vector3(-26, 0, 0) }
 const IDLE := { chest = Vector3(3, 0, 0), head = Vector3(8, 0, 7), "arm.l" = Vector3(-22, 0, 26), "fore.l" = Vector3(-34, 0, 0), "hand.l" = Vector3(-10, 0, 0) }
 const OPEN := { chest = Vector3(-14, 0, 0), head = Vector3(-20, 0, 0), jaw = Vector3(22, 0, 0), "arm.l" = Vector3(-50, 0, 74), "fore.l" = Vector3(-20, 0, 0), "hand.l" = Vector3(-20, 0, 0), "arm2.l" = Vector3(-20, 0, 50), "fore2.l" = Vector3(30, 0, 0) }
@@ -9,14 +8,6 @@ const SWEEP := { chest = Vector3(26, -30, 0), head = Vector3(-16, 18, 0), "arm.l
 const WEEP := { chest = Vector3(38, 0, 0), head = Vector3(30, 0, 6), "arm.l" = Vector3(-62, 0, -12), "fore.l" = Vector3(-92, 0, 0) }
 const RAISE := { chest = Vector3(-12, 0, 0), head = Vector3(-14, 0, 0), jaw = Vector3(12, 0, 0), "arm.l" = Vector3(-150, 0, 26), "fore.l" = Vector3(-16, 0, 0), "hand.l" = Vector3(-26, 0, 0) }
 
-var body: SpectreModel
-var phase := 1
-var last := ""
-var did := false
-var n := 0
-var cool := 1.6
-var side := 1.0
-var yaw := 0.0
 var halo: OmniLight3D
 
 static func model() -> SpectreModel: return SpectreModel.make("mae", { rim_col = Game.ENTITIES.mae.color, rim = .5, gain = .95, fade_h = .9 })
@@ -24,18 +15,8 @@ func _init() -> void: id = "mae"; hp_max = Game.ENTITIES.mae.hp; radius = 1.05; 
 func _ready() -> void: body = model(); add_child(body); mat = body.mat; body.set_pose(RAISE, 30); halo = Mats.omni(Catacomb.FIRE, 2.0, 9, Vector3(0, 3.6, 1.5), self)
 func voices() -> Array: return ["cry", "whisper", "growl"]
 
-func on_hit(_a: float, _k: float) -> void:
-	push = Vector3.ZERO; var p := 3 if hp < hp_max * .34 else 2 if hp < hp_max * .67 else 1
-	if p > phase and alive and not weak: phase = p; go("rage"); did = false; exposed = 0; body.set_pose(OPEN, 90); Sfx.play("scream", 1.2, .6); Sfx.play("roar", .8, .8); Fx.kick(.9); Fx.ring(global_position, tint, 11, .9, 2.4); Soulfx.shell(mission, center(), tint, 4.5, .8); phase_changed.emit(p)
-
-## Não morre com tiro: cai de joelhos e espera alguém levar a alma dela.
-func die(c: bool) -> void:
-	if c or pure: super.die(c); return
-	if weak: hp = 1; return
-	hp = 1; weak = true; weak_t = 9e9; can_capture = true; go("weak"); body.set_pose(WEEP, 40); exposed = 0; stun = 0; Sfx.play("cry", 1.2, .6); Fx.stop(.2); Fx.kick(.8); Soulfx.crack(mission, global_position, tint, 5, 6); Soulfx.shell(mission, center(), Color(1, .9, .7), 4, .9); mission.mother_falls()
-func purify(a: float) -> void:
-	if weak: pure = true; die(false)
-	else: hit(a, Vector3.ZERO, true)
+func _enrage() -> void: body.set_pose(OPEN, 90); Sfx.play("scream", 1.2, .6); Sfx.play("roar", .8, .8)
+func _fall() -> void: body.set_pose(WEEP, 40); Sfx.play("cry", 1.2, .6)
 func weak_move(_dt: float) -> void: pass
 
 func _pick() -> void:
@@ -96,7 +77,6 @@ func think(dt: float) -> void:
 				mission.later(1.0, func(): if alive and not weak: Fx.warn(c, 2.4, 1.0, Game.COL.evil)); mission.later(2.0, func(): _grab(c, 2.4, 22))
 			if st > 3.0: rest(.9)
 		"rest": if st > cool: cool = .7 / phase; go("idle")
-func rest(t: float) -> void: go("rest"); cool = t
 func _grab(at: Vector3, r := 1.9, v := 18) -> void:
 	if not alive or weak: return
 	Catacomb.arms(mission, at, r * .8, int(4 + r * 3), 1.9, 1.3); Soulfx.crack(mission, at, tint, r * 1.5, 1.6); Fx.ring(at, tint, r * 1.4, .4, 1.3); Fx.spark(at + Vector3.UP * .2, Color(.4, .35, .28), 1, 1.2); Sfx.at("slam", at, .8, 1.3); if player.global_position.distance_to(at) < r: player.hurt(dmg(v), Vector3.ZERO); player.velocity *= .2
