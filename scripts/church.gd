@@ -264,8 +264,8 @@ func _herd(dt: float) -> void:
 	for f: Foe in get_tree().get_nodes_in_group("foes"): 
 		if f.big: continue
 		f.home = Vector3(pp.x, f.home.y, pp.z); f.bounds = 12; if f.spawn_t > 0: continue
-		var d := f.to_player(); var L := d.length(); var t: float = f.get_meta("lost", 0.0); t = t + dt if L > 1.2 and not m.player.clear_line(pp + Vector3.UP * 1.3, f.global_position + Vector3.UP * 1.3) else 0.0; f.set_meta("lost", t)
-		if L > 1.8 and t > .6: f.position += d / L * dt * (2.4 if f.weak else 3.6)
+		var d := f.to_player(); var L := d.length(); var t: float = f.get_meta("lost", 0.0); t = t + dt if L > .7 and not m.player.clear_line(pp + Vector3.UP * 1.3, f.global_position + Vector3.UP * 1.3) else 0.0; f.set_meta("lost", t)
+		if L > .7 and t > .6: f.position += d / L * dt * (2.4 if f.weak else 3.6)
 		elif L <= 1.8: _expel(f, dt)
 
 ## De perto ninguém fica dentro da pedra ou da madeira, onde o tiro não chega: sai pelo lado do caçador.

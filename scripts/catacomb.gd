@@ -30,7 +30,7 @@ const START := Vector3(0, 0, 16.3 * C)
 const ALTARS := [Vector2i(7, 14), Vector2i(1, 8), Vector2i(13, 8)]
 const TRAPS := [Vector2i(1, 13), Vector2i(1, 14), Vector2i(13, 13), Vector2i(13, 14), Vector2i(4, 11), Vector2i(10, 11), Vector2i(4, 17), Vector2i(10, 17), Vector2i(7, 10)] # mãos nas paredes
 const LAMPS := [Vector2i(7, 18), Vector2i(5, 17), Vector2i(9, 17), Vector2i(2, 17), Vector2i(12, 17), Vector2i(7, 16), Vector2i(1, 15), Vector2i(13, 15), Vector2i(1, 12), Vector2i(13, 12), Vector2i(5, 14), Vector2i(9, 14), Vector2i(4, 12), Vector2i(10, 12), Vector2i(7, 11), Vector2i(3, 11), Vector2i(11, 11), Vector2i(4, 8), Vector2i(10, 8)]
-const AMBUSH := [7, 20, 34]  # túneis novos pisados até cada emboscada
+const AMBUSH := [3, 8, 14, 20, 26, 32]  # túneis novos pisados até cada emboscada
 const FIRE := Color(1.0, .55, .20)
 const COLD := Color(.35, .95, .85)
 const DIRS := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
@@ -56,6 +56,10 @@ var water: ShaderMaterial
 var drip := 4.0
 var was := Vector3.ZERO
 var stir := 0.0
+var pend: Array = []       # quem ainda vai surgir nesta leva
+var pend_t := 0.0
+var vigil: Array = []      # vultos que só observam
+var vigil_t := 7.0
 # a perseguidora
 var shade: SpectreModel
 var shade_t := 16.0
@@ -193,8 +197,8 @@ func _chamber() -> void:
 	var st := Mats.room(3, Color(.11, .11, .115), Color(.21, .20, .19)); for s in [-1, 1]: for z in [-6.6, 0.0, 6.6]: Mats.cyl(.62, .55, 7.6, st, Vector3(9.4 * s, 3.8, z), self); Mats.cyl(.85, .85, .4, st, Vector3(9.4 * s, .2, z), self); Mats.collider(Vector3(1.2, 4, 1.2), Vector3(9.4 * s, 2, z), self)
 	var g := Mats.mesh(Mats.plane(), Mats.shader("ring", { mode = 7, color = Color(.75, .16, .10), prog = 1.05, power = .35 }), Vector3(0, .03, 0), self); g.scale = Vector3(7.5, 1, 7.5); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var xf := [] # parede do fundo: braços pedindo colo
-	for i in 34: var a := rng.randf_range(-1, 1); xf.append(Transform3D(Basis.looking_at(-Vector3(rng.randf_range(-.5, .5) - a * .4, rng.randf_range(-.3, .6), 1).normalized(), Vector3.UP, false).scaled_local(Vector3.ONE * rng.randf_range(1.1, 1.7)), Vector3(a * 7.5, rng.randf_range(.4, 4.2) * (1.15 - absf(a) * .6), -3.02 * C)))
-	_multi(arm_mesh(), arm_mat(), xf, 34)
+	for i in 24: var a := rng.randf_range(-1, 1); xf.append(Transform3D(Basis.looking_at(-Vector3(rng.randf_range(-.5, .5) - a * .4, rng.randf_range(-.3, .6), 1).normalized(), Vector3.UP, false).scaled_local(Vector3.ONE * rng.randf_range(1.1, 1.7)), Vector3(a * 7.5, rng.randf_range(.4, 4.2) * (1.15 - absf(a) * .6), -3.02 * C)))
+	var wall := hands(self, xf, .25); wall.visibility_range_end = 34
 	var n := Mats.mesh(Mats.quad(), Mats.shader("ring", { mode = 5, color = Color(.9, .35, .12), prog = 1.0, power = .5 }), Vector3(0, 4.6, -2.98 * C), self); n.scale = Vector3(2.6, 2.6, 1)
 
 # ---- braços
@@ -202,36 +206,82 @@ static func arm_mesh() -> Mesh:
 	if not _kit.has("arm"): var o: Node = load("res://assets/spectres/braco.glb").instantiate(); _kit.arm = o.find_children("*", "MeshInstance3D", true, false)[0].mesh; o.free()
 	return _kit.arm
 static func arm_mat() -> Material:
-	if not _kit.has("armm"): var b := StandardMaterial3D.new(); b.vertex_color_use_as_albedo = true; b.roughness = .55; b.rim_enabled = true; b.rim = .6; b.emission_enabled = true; b.emission = Color(.05, .09, .09); _kit.armm = b
+	if not _kit.has("armm"): _kit.armm = Mats.shader("arm")
 	return _kit.armm
 static func aim(d: Vector3) -> Basis: return Basis.looking_at(-d.normalized(), Vector3.UP if absf(d.normalized().y) < .9 else Vector3.BACK)
-## Braço que rasga o chão (ou a parede), agarra e volta. `d`: para onde a mão aponta.
-static func arm(par: Node, at: Vector3, d: Vector3, size: float, dur: float) -> MeshInstance3D:
-	var n := Mats.mesh(arm_mesh(), arm_mat(), Vector3.ZERO, par); n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var b := aim(d); var ph := randf() * TAU; var w := n.create_tween(); n.global_position = at - d * size * .6
-	w.tween_method(func(v: float):
-		var o := smoothstep(0, .12, v) * (1 - smoothstep(.82, 1, v)); n.global_transform = Transform3D((b * Basis.from_euler(Vector3(sin(v * dur * 9 + ph) * .30, 0, cos(v * dur * 7 + ph) * .30))).rotated(b.z, ph).scaled_local(Vector3.ONE * size), at - d * size * .55 * (1 - o)), 0.0, 1.0, dur)
-	w.tween_callback(n.queue_free); return n
+## Um grupo de braços num desenho só. Cada um tem semente, cotovelo e garra próprios.
+static func hands(par: Node, xf: Array, glow := 0.0) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = arm_mesh(); mm.instance_count = xf.size()
+	for i in xf.size(): mm.set_instance_transform(i, xf[i]); mm.set_instance_color(i, Color.WHITE); mm.set_instance_custom_data(i, Color(randf(), randf_range(.1, .8), randf_range(.1, .6), glow))
+	var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = arm_mat(); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; n.extra_cull_margin = 2; par.add_child(n); return n
+## Braços que rasgam o chão, agarram o ar e voltam para baixo.
 static func arms(par: Node, at: Vector3, r: float, count: int, size: float, dur: float) -> void:
-	for i in (ceili(count * .6) if Soulfx.low() else count): var a := TAU * i / count + randf() * .5; var q := Vector3(cos(a), 0, sin(a)); arm(par, at + q * r * sqrt(randf_range(.25, 1)), (Vector3.UP * 1.6 - q * randf_range(.1, .8)).normalized(), size * randf_range(.8, 1.25), dur * randf_range(.85, 1.1))
+	var l := []; var xf := []
+	for i in (ceili(count * .6) if Soulfx.low() else count):
+		var a := TAU * i / count + randf() * .5; var q := Vector3(cos(a), 0, sin(a)); var d := (Vector3.UP * 1.6 - q * randf_range(.1, .8)).normalized()
+		l.append({ at = at + q * r * sqrt(randf_range(.25, 1)), b = aim(d).rotated(d, randf() * TAU), d = d, s = size * randf_range(.75, 1.1), t0 = randf() * .12 }); xf.append(Transform3D(Basis.IDENTITY, at - Vector3.UP * 3))
+	var n := hands(par, xf, .8); n.top_level = true; n.global_transform = Transform3D.IDENTITY; var w := n.create_tween()
+	w.tween_method(func(v: float):
+		for i in l.size():
+			var e: Dictionary = l[i]; var o: float = smoothstep(e.t0, e.t0 + .14, v) * (1 - smoothstep(.80, 1, v)); var b: Basis = e.b
+			n.multimesh.set_instance_transform(i, Transform3D(b.scaled_local(Vector3.ONE * e.s), e.at - e.d * e.s * .68 * (1 - o)))
+		, 0.0, 1.0, dur)
+	w.tween_callback(n.queue_free)
+
+## Pedra solta, sete lados tortos.
+static func _rock() -> ArrayMesh:
+	if _kit.has("rock"): return _kit.rock
+	var s := SurfaceTool.new(); s.begin(Mesh.PRIMITIVE_TRIANGLES); var v := func(i: int, j: int) -> Vector3: i = i % 6; var t := PI * j / 3.0; var a := TAU * i / 6.0; var k := 1.0 if j in [0, 3] else .78 + .22 * sin(i * 5.1 + j * 2.7); return Vector3(sin(t) * cos(a), cos(t) * .72, sin(t) * sin(a) * .85) * k
+	for j in 3: for i in 6:
+		for q in [[[i, j], [i + 1, j], [i + 1, j + 1]], [[i, j], [i + 1, j + 1], [i, j + 1]]]:
+			var A: Vector3 = v.call(q[0][0], q[0][1]); var B: Vector3 = v.call(q[1][0], q[1][1]); var D: Vector3 = v.call(q[2][0], q[2][1]); var nn := (D - A).cross(B - A); if nn.length() < .0001: continue
+			if nn.dot(A + B + D) < 0: nn = -nn; var T := B; B = D; D = T
+			s.set_normal(nn.normalized()); s.add_vertex(A); s.add_vertex(B); s.add_vertex(D)
+	_kit.rock = s.commit(); return _kit.rock
+## Buraco na parede: rachadura, fundo negro e pedras em volta e no chão.
+func _breach(list: Array, size: float) -> Dictionary:
+	var hx := []; var rx := []
+	for e in list:
+		hx.append(Transform3D(aim(e.n).rotated(e.n, rng.randf() * TAU).scaled_local(Vector3(size, size, 1)), e.at + e.n * .012)); var u := Vector3(e.n.z, 0, -e.n.x); var k := 8 if size < 2 else 14
+		for i in k: var a := TAU * i / k + rng.randf() * .4; rx.append(Transform3D(Basis.from_euler(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU).scaled_local(Vector3.ONE * size * rng.randf_range(.040, .085)), e.at + (u * cos(a) + Vector3.UP * sin(a)) * size * rng.randf_range(.31, .38)))
+		for i in 4: rx.append(Transform3D(Basis.from_euler(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU).scaled_local(Vector3.ONE * rng.randf_range(.05, .13)), Vector3(e.at.x, -.06, e.at.z) + e.n * rng.randf_range(.08, .5) + u * rng.randf_range(-.4, .4)))
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = Mats.quad(); mm.instance_count = hx.size()
+	for i in hx.size(): mm.set_instance_transform(i, hx[i]); mm.set_instance_custom_data(i, Color(rng.randf(), 0, 0, 0))
+	var n := MultiMeshInstance3D.new(); n.multimesh = mm; if not _kit.has("breach"): _kit.breach = Mats.shader("breach")
+	n.material_override = _kit.breach; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.visible = false; add_child(n); var rk := _multi(_rock(), Mats.room(4, Color(.10, .10, .10), Color(.19, .185, .175)), rx, 24); rk.visible = false
+	return { holes = n, rocks = rk, n = hx.size() }
+func _open(b: Dictionary, k: float, glow: float) -> void:
+	b.holes.visible = k > .01; b.rocks.visible = k > .35
+	for i in b.n: var c: Color = b.holes.multimesh.get_instance_custom_data(i); c.g = k; c.b = glow; b.holes.multimesh.set_instance_custom_data(i, c)
+func _chips(at: Vector3, n: Vector3, k := 1.0) -> void:
+	Soulfx.motes(m, at + n * .1, Color(.20, .195, .18, 1), int(12 * k), Vector2(.05, .05), { direction = n + Vector3.UP * .3, spread = 50.0, initial_velocity_min = 1.5, initial_velocity_max = 5.0, gravity = Vector3(0, -12, 0), angular_velocity_max = 400.0 }, 0); Soulfx.smoke(m, at + n * .3, Color(.27, .265, .25), .32 * k, 2, 1.2)
 
 func _trap(c: Vector2i) -> void:
-	var t := { c = c, arms = [], out = 0.0, hit = 0.0 }
+	var l := []
 	for d: Vector2i in DIRS:
 		if ch(c + d) != ".": continue
-		var n := Vector3(-d.x, 0, -d.y); var u := Vector3(n.z, 0, -n.x)
-		for i in (5 if Game.opt.quality == 0 else 7): var q := Mats.mesh(arm_mesh(), arm_mat(), mid(c) - n * C / 2 + u * (i - 3) * .46 + Vector3.UP * rng.randf_range(.5, 2.1), self); q.visible = false; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; q.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; t.arms.append({ node = q, at = q.position, n = n, ph = rng.randf() * TAU, s = rng.randf_range(1.35, 1.75) })
-	traps.append(t)
+		var n := Vector3(-d.x, 0, -d.y); var u := Vector3(n.z, 0, -n.x); var cnt := 4 if Game.opt.quality == 0 else 5
+		for i in cnt: l.append({ at = mid(c) - n * C / 2 + u * ((i - (cnt - 1) / 2.0) * .66 + rng.randf_range(-.1, .1)) + Vector3.UP * ([1.25, .55, 1.85, .75, 1.45][i] + rng.randf_range(-.12, .12)), n = n, ph = rng.randf() * TAU, roll = rng.randf_range(-.7, .7), s = rng.randf_range(1.35, 1.7), wait = rng.randf() * .35 })
+	var t := { c = c, arms = l, out = 0.0, hit = 0.0, hole = 0.0, freed = false, br = _breach(l, .62) }; t.mm = hands(self, l.map(func(e): return Transform3D(Basis.IDENTITY, e.at - e.n * 2)), .9); t.mm.visible = false; traps.append(t)
 func _hands(dt: float) -> void:
 	var p := here(); var head := p + Vector3.UP * 1.3
 	for t in traps:
 		var near: bool = (mid(t.c) - p).length() < 3.0 and not woke
-		if near and t.out <= 0: Sfx.at("slam", global_position + mid(t.c), .7, 1.5); Sfx.at("growl", global_position + mid(t.c), .9, 1.3); Fx.kick(.3); if not m.tips.has("hands"): m.tips.hands = true; m.hud.toast("Mãos nas paredes! Ande pelo meio do túnel.", COLD, 4)
+		if near and t.hole <= 0:
+			t.hole = .01; Sfx.at("slam", global_position + mid(t.c), 1.1, .9); Fx.kick(.5); for i in t.arms.size(): var e: Dictionary = t.arms[i]; m.later(e.wait * .6, func(): _chips(global_position + e.at, e.n); Sfx.at("knock", global_position + e.at, .7, randf_range(.6, .9)))
+		if near and t.out <= 0:
+			Sfx.at("growl", global_position + mid(t.c), .9, 1.3); Fx.kick(.3)
+			if not m.tips.has("hands"): m.tips.hands = true; m.hud.toast("Mãos nas paredes! Ande pelo meio do túnel.", COLD, 4)
+		if t.hole > 0 and t.hole < 1: t.hole = minf(1, t.hole + dt * 4); _open(t.br, t.hole, 1.0)
 		if not near and t.out <= 0: continue
-		t.out = move_toward(t.out, 1.0 if near else 0.0, dt * (5.0 if near else 1.3)); t.hit -= dt
-		for a in t.arms:
-			var n: MeshInstance3D = a.node; n.visible = t.out > .01; if not n.visible: continue
-			var d: Vector3 = (head - a.at).normalized(); var dir: Vector3 = (a.n * 1.5 + d * (1.0 if a.n.dot(d) > 0 else 0.0) + Vector3(sin(m.time * 5 + a.ph), cos(m.time * 4 + a.ph), sin(m.time * 6 + a.ph)) * .28).normalized(); var at: Vector3 = a.at - a.n * .75 * a.s * .5 * (1 - t.out); n.transform = Transform3D(aim(dir).rotated(dir, a.ph).scaled_local(Vector3.ONE * a.s), at)
-			if t.hit <= 0 and t.out > .7: var tip: Vector3 = at + dir * .5 * a.s; if Vector2(tip.x - p.x, tip.z - p.z).length() < .42 and m.player.hurt(6.0 * Game.threat_dmg(), a.n): t.hit = 1.0; m.player.knock += a.n * 3.0; Sfx.at("choke", global_position + tip, .8)
+		t.out = move_toward(t.out, 1.35 if near else 0.0, dt * (3.6 if near else 1.3)); t.hit -= dt; t.mm.visible = t.out > .01
+		if t.out <= 0: _open(t.br, 1, .35)
+		for i in t.arms.size():
+			var a: Dictionary = t.arms[i]; var o: float = smoothstep(a.wait, a.wait + 1.0, t.out); var d: Vector3 = (head - a.at).normalized(); var see := clampf(a.n.dot(d) * 3.0, 0, 1)
+			var dir: Vector3 = (a.n * 1.3 + d * see * 1.1 + Vector3(sin(m.time * 1.7 + a.ph), cos(m.time * 1.3 + a.ph), sin(m.time * 2.1 + a.ph)) * .22).normalized(); var at: Vector3 = a.at - dir * .72 * a.s * (1 - o) - a.n * .03
+			t.mm.multimesh.set_instance_transform(i, Transform3D(aim(dir).rotated(dir, a.roll + .2 * sin(m.time * 1.1 + a.ph)).scaled_local(Vector3.ONE * a.s), at))
+			if t.hit <= 0 and o > .7: var tip: Vector3 = at + dir * .56 * a.s; if Vector2(tip.x - p.x, tip.z - p.z).length() < .42 and m.player.hurt(6.0 * Game.threat_dmg(), a.n): t.hit = 1.0; m.player.knock += a.n * 3.0; Sfx.at("choke", global_position + tip, .8)
+		if t.out > 1.2 and not t.freed and not busy and not is_instance_valid(shade): t.freed = true; if traps.find(t) % 2 == 0: rouse(["alma"], Callable()) # às vezes o dono do braço vem junto
 
 # ---- travessia
 func tick(dt: float) -> void:
@@ -240,12 +290,12 @@ func tick(dt: float) -> void:
 	_flames(dt, p); _hands(dt); drip -= dt; if drip <= 0: drip = randf_range(5, 10); Sfx.play(["whisper", "creak", "cry", "knock", "chain"].pick_random(), .35, .7)
 	var c := cell(p)
 	if ch(c) != "." and not seen.has(c): seen[c] = true; if ch(c) == "#": steps += 1
-	if busy: _herd(dt); if alive <= 0: busy = false; m.fighting = false; Sfx.music("loop_rift", .0); Sfx.play("reward", .5, .8); shade_t = maxf(shade_t, 9); var cb := done; done = Callable(); if cb.is_valid(): cb.call()
+	if busy: _feed(dt); _herd(dt); if alive <= 0: busy = false; m.fighting = false; Sfx.music("loop_rift", .0); Sfx.play("reward", .5, .8); shade_t = maxf(shade_t, 9); var cb := done; done = Callable(); if cb.is_valid(): cb.call()
 	if busy: m._goal(); return
 	if woke: _herd(dt); return
-	_stalk(dt)
+	_stalk(dt); _vigil(dt, p)
 	if ambush < AMBUSH.size() and steps >= AMBUSH[ambush] and ch(c) == "#" and not is_instance_valid(shade):
-		var r: Array = m.roster; ambush += 1; rouse([[["minion"], [r[1]]], [[r[0]], ["minion"]], [[r[2]], ["minion"]]][ambush - 1], Callable())
+		var r: Array = m.roster; ambush += 1; rouse([["alma", "alma"], ["alma", r[1]], ["alma", "alma", "alma"], [r[0], "alma", "alma"], ["alma", r[2], "alma"], ["alma", "alma", r[3]]][ambush - 1], Callable())
 	if opened and ch(c) == "B" and p.z < 1.9 * C: _wake()
 
 func _flames(dt: float, p: Vector3) -> void:
@@ -269,16 +319,18 @@ func _herd(dt: float) -> void:
 		if f.big: continue
 		f.home = Vector3(pp.x, f.home.y, pp.z); f.bounds = 11; if f.spawn_t > 0: continue
 		var d := f.to_player(); var L := d.length(); var inside := not walk(cell(f.global_position - global_position)); var t: float = f.get_meta("lost", 0.0)
-		t = t + dt if inside or L > 1.2 and not m.player.clear_line(pp + Vector3.UP * 1.3, f.global_position + Vector3.UP * 1.3) else 0.0; f.set_meta("lost", t)
-		if L > .8 and (t > .5 or f.weak and L > 4.5): f.position += d / L * dt * (2.4 if f.weak else 3.6)
+		t = t + dt if inside or L > .7 and not m.player.clear_line(pp + Vector3.UP * 1.3, f.global_position + Vector3.UP * 1.3) else 0.0; f.set_meta("lost", t)
+		if L > .7 and (t > .5 or f.weak and L > 4.5): f.position += d / L * dt * (2.4 if f.weak else 3.6)
 		if f.get_meta("in", false) and not inside: var at := f.global_position + Vector3.UP * 1.3; Fx.ring(f.global_position, f.tint, 1.8, .45, 1.2); Fx.spark(at, f.tint, 1.0, .5); Soulfx.smoke(m, at, f.tint.darkened(.5), .5, 2, .8); Sfx.at("portal", at, .5, 1.6)
 		f.set_meta("in", inside)
 
 ## Uma leva: cada um arrebenta um caixão da parede ou atravessa a pedra.
 func rouse(plan: Array, cb: Callable) -> void:
-	busy = true; done = cb; alive = plan.size(); m.fighting = true; m.wave = []; m.wave_alive = 1; m.wave_t = 9e9; m._goal(); Sfx.play("lock", .6, .6); Sfx.play("door_slam", .5, .7); Fx.kick(.25); Sfx.music("loop_rift", .85); _banish()
-	var t := .3
-	for q in plan: m.later(t, _burst.bind(q[0])); t += 1.3
+	busy = true; done = cb; alive = plan.size(); m.fighting = true; m.wave = []; m.wave_alive = 1; m.wave_t = 9e9; m._goal(); pend = plan.duplicate(); pend_t = .3; _hush(); Sfx.play("lock", .6, .6); Sfx.play("door_slam", .5, .7); Fx.kick(.25); Sfx.music("loop_rift", .85); _banish()
+## Entram aos poucos: nunca mais que cinco de pé ao mesmo tempo.
+func _feed(dt: float) -> void:
+	pend_t -= dt; if pend.is_empty() or pend_t > 0 or alive - pend.size() >= (4 if Soulfx.low() else 5): return
+	pend_t = randf_range(.8, 1.3); _burst(pend.pop_front())
 func _pick() -> Dictionary:
 	var p := here(); var fw := -m.player.cam.global_basis.z; fw.y = 0; fw = fw.normalized(); var b := {}; var bs := 1e9
 	for t in coffins:
@@ -287,21 +339,47 @@ func _pick() -> Dictionary:
 		var s := absf(L - 4.0) + (1 - fw.dot(d / L)) * 5 + randf(); if s < bs: bs = s; b = t
 	return b
 func _burst(k: String) -> void:
-	var t := _pick(); var p := here()
-	if t.is_empty(): # sem caixão à vista: forma-se dentro da parede e sai dela
-		var a := randf() * TAU; var at := p + Vector3(cos(a), 0, sin(a)) * 4.5; Fx.sigil(global_position + at, COLD, 1.4, 1.5); _spawn(k, global_position + at); return
+	var t := _pick() if k != "alma" or randf() < .4 else {}; var p := here()
+	if t.is_empty():
+		if k == "alma" and ch(cell(p)) in ["#", "S"] and randf() < .45 and _from_water(k): return
+		if _from_wall(k): return
+		var a := randf() * TAU; var q := p + Vector3(cos(a), 0, sin(a)) * 4.5; Fx.sigil(global_position + q, COLD, 1.4, 1.5); _spawn(k, global_position + q); return
 	t.used = true; var at: Vector3 = global_position + t.pos; var n: Vector3 = t.n; var x: Transform3D = t.mm.get_instance_transform(t.i); var box := Node3D.new(); add_child(box); box.transform = x; m.hud.warn_from(box); var wood := _wood(); Mats.mesh(Graveyard._coffin(false), wood, Vector3.ZERO, box); var lid := Mats.mesh(Graveyard._coffin_lid(), wood, Vector3(0, .47, 0), box); t.mm.set_instance_transform(t.i, Transform3D(Basis.from_scale(Vector3.ONE * .0001), x.origin))
 	var l := Mats.omni(COLD, 0, 5.5, Vector3(0, .4, 0), box); Sfx.at("knock", at, 1.3, .8); Sfx.at("charge", at, .7, .7); var p0 := box.position
 	var w := box.create_tween(); w.tween_method(func(v: float): box.position = p0 + n * .28 * v + Vector3(randf_range(-1, 1), randf_range(-.3, 1), randf_range(-1, 1)) * .03 * (.3 + v); l.light_energy = 4.0 * v * v; if randf() < .2: Fx.spark(at + n * .4, COLD, .35, .4), 0.0, 1.0, .9)
 	w.tween_callback(func():
 		var g := at + n * .9; Sfx.at("slam", at, 1.2, 1.1); Sfx.at("burst", at, .9, .8); Fx.kick(.45); Fx.flash(at + n * .6 + Vector3.UP * .4, COLD, 9, 9, .5); Fx.ring(Vector3(g.x, global_position.y, g.z), COLD, 2.6, .5, 1.6); Soulfx.motes(m, at + n * .3, Color(.16, .10, .06, 1), 30, Vector2(.11, .07), { direction = n + Vector3.UP * .4, spread = 45.0, initial_velocity_min = 2.5, initial_velocity_max = 6.5, gravity = Vector3(0, -12, 0), angular_velocity_max = 400.0 }, 0); Soulfx.smoke(m, at + n * .5, Color(.30, .29, .26), .6, 4, 1.1); _fling(lid, n); _spawn(k, Vector3(g.x, global_position.y, g.z)))
 	w.tween_property(l, "light_energy", .8, 1.2); w.tween_interval(8); w.tween_property(l, "light_energy", 0.0, 2)
+## Ponto livre a uns passos do caçador, de preferência à frente.
+func _spot(lo: float, hi: float) -> Vector3:
+	var p := here(); var fw := -m.player.cam.global_basis.z; var a0 := atan2(fw.x, fw.z); var eye := m.player.global_position + Vector3.UP * 1.3
+	for i in 14:
+		var a := a0 + randf_range(-.5, .5) * (1 + i * .45); var q := p + Vector3(sin(a), 0, cos(a)) * randf_range(lo, hi); if walk(cell(q)) and m.player.clear_line(eye, global_position + Vector3(q.x, 1.3, q.z)): return Vector3(q.x, 0, q.z)
+	return Vector3.INF
+## Sobe da água: bolhas, mãos tateando e o corpo encharcado atrás delas.
+func _from_water(k: String) -> bool:
+	var q := _spot(3.0, 5.5); if q == Vector3.INF or not ch(cell(q)) in ["#", "S"]: return false
+	var at := global_position + q; for i in 3: m.later(.18 * i, func(): Fx.ring(at, COLD, 1.0 + i * .7, .7, .9); Sfx.at("knock", at, .5, .5 + .1 * i))
+	arms(m, at - Vector3.UP * .1, .45, 5, 1.25, 1.9); Soulfx.smoke(m, at + Vector3.UP * .2, Color(.14, .26, .26), .5, 3, 1.4); m.later(.55, func(): _spawn(k, at, true); Soulfx.motes(m, at + Vector3.UP * .2, Color(.35, .60, .60, .8), 22, Vector2(.03, .06), { direction = Vector3.UP, spread = 35.0, initial_velocity_min = 2.0, initial_velocity_max = 4.5, gravity = Vector3(0, -10, 0) })); return true
+## Estoura a parede mais próxima e sai andando de dentro dela.
+func _from_wall(k: String) -> bool:
+	for i in 10:
+		var q := _spot(2.2, 7.0); if q == Vector3.INF: continue
+		var c := cell(q); var ds := DIRS.filter(func(d): return ch(c + d) == "."); if ds.is_empty(): continue
+		var d: Vector2i = ds.pick_random(); var n := Vector3(-d.x, 0, -d.y); var u := Vector3(n.z, 0, -n.x); var w := mid(c) - n * C / 2 + u * randf_range(-.7, .7); var e := { at = w + Vector3.UP * 1.05, n = n }; var br := _breach([e], 2.3); var g: Vector3 = global_position + e.at
+		Sfx.at("knock", g, 1.3, .6); var tw := create_tween(); tw.tween_method(func(v: float): _open(br, v, v); if randf() < .12: _chips(g, n, .4), 0.0, .45, .7)
+		tw.tween_callback(func():
+			Sfx.at("slam", g, 1.3, .8); Sfx.at("burst", g, .8, .7); Fx.kick(.5); Fx.flash(g + n * .5, COLD, 7, 8, .45); _chips(g, n, 2.5); Soulfx.smoke(m, g + n * .6, Color(.28, .275, .26), .7, 4, 1.3); _spawn(k, global_position + w + n * .95))
+		tw.tween_method(func(v: float): _open(br, v, 1.0), .45, 1.0, .18).set_trans(Tween.TRANS_BACK); tw.tween_interval(14); tw.tween_method(func(v: float): _open(br, 1.0, v), 1.0, .15, 3.0); return true
+	return false
 func _fling(o: Node3D, n: Vector3) -> void:
 	o.reparent(self); var a := o.position; var b := Vector3(a.x, .10, a.z) + n * 1.5; var r := o.rotation; var w := o.create_tween(); w.tween_method(func(v: float): o.position = a.lerp(b, v) + Vector3.UP * 1.6 * v * (1 - v); o.rotation = r + Vector3(v * .2, v * .9, TAU * v), 0.0, 1.0, .6); w.tween_callback(func(): Sfx.at("bodyfall", o.global_position, .8, .9))
-func _spawn(k: String, at: Vector3) -> void:
+func _spawn(k: String, at: Vector3, wet := false) -> void:
 	if m.over or m.player.dead: return
 	var f: Foe
-	if k == "minion": f = Minion.new(); m.add_child(f); f.setup(m, m.player, at); f.gone.connect(m._foe_gone); f.spawn_t = 1.3
+	if k == "alma":
+		f = Mourner.new(); m.add_child(f); f.setup(m, m.player, at); f.gone.connect(m._foe_gone); f.speed_k = 1.0 + .05 * (Game.threat - 1); f.spawn_t = 1.1; var v := m.player.global_position - at; f.rotation.y = atan2(v.x, v.z); Sfx.at("cry", at, .8, randf_range(.75, 1.0))
+		if wet: f.rise = 1.1
 	else: f = m.spawn(k, at, at, 11)
 	f.gone.connect(func(_f, _c): alive -= 1)
 
@@ -310,12 +388,32 @@ func _kindle(i: int) -> void:
 	var a: Dictionary = altars[i]; a.lit = true; var at: Vector3 = global_position + a.node.position; Sfx.play("burst", .8, .8); Sfx.play("reward", .6, .7); Fx.flash(at + Vector3.UP * 1.6, FIRE, 12, 12, .7); Fx.ring(at, FIRE, 6, .8, 2); Fx.kick(.4); Soulfx.crack(m, at, FIRE, 3.2, 3.0)
 	for q in [Vector2(.42, .75), Vector2(.28, .50)]: var fl := Soulfx.flame(a.node, at + Vector3.UP * 1.22, Color(1, .50, .10), Color(.75, .08, .01), q, 0); fl.material_override.set_shader_parameter("power", 1.15)
 	Soulfx.motes(a.node, at + Vector3.UP * 1.5, FIRE, 16, Vector2(.025, .05), { one_shot = false, explosiveness = 0.0, lifetime = 1.6, gravity = Vector3(0, 1.0, 0), initial_velocity_min = .2, initial_velocity_max = .9, emission_sphere_radius = .25 }); a.light.light_color = FIRE; a.light.light_energy = 3.4; a.light.omni_range = 10; a.ring.material_override.set_shader_parameter("color", FIRE); relight(); m.hud.toast("O fogo acordou os mortos. Defenda o altar!", FIRE, 3.5)
-	var r: Array = m.roster; var plan: Array = [[[r[0]], ["minion"]], [[r[1]], [r[0]]], [[r[3]], ["minion"], [r[2]]]][lit]; if Game.threat >= 4: plan.append(["minion"])
+	var r: Array = m.roster; var plan: Array = [["alma", "alma", r[0], "alma"], ["alma", r[1], "alma", r[0], "alma"], ["alma", "alma", r[3], "alma", r[2], "alma"]][lit]; if Game.threat >= 4: plan.append_array(["alma", "alma"])
 	rouse(plan, func(): a.won = true; lit += 1; _won())
 func _won() -> void:
 	m.gain(int(45 * Game.threat_loot()), 4, m.player.global_position + Vector3.UP * 2); m.player.heal(18); var g: MeshInstance3D = slab.get_node("sel%d" % (lit - 1)); g.material_override.set_shader_parameter("power", 1.6); m._goal()
 	if lit < 3: m.hud.toast("Altar %d de 3. Uma trava da câmara se soltou." % lit, FIRE, 3.5); return
 	opened = true; m.hud.toast("A pedra da câmara está descendo. Siga para o norte.", FIRE, 5); Sfx.play("door_slam", 1, .5); Sfx.play("creak", 1, .5); Fx.kick(.6); gate.queue_free(); slab.create_tween().tween_property(slab, "position:y", -3.1, 3.0).set_trans(Tween.TRANS_QUAD)
+
+# ---- a vigília: amortalhados que não atacam, só ficam no fim do túnel e somem quando se chega perto
+func _vigil(dt: float, p: Vector3) -> void:
+	for v in vigil.duplicate():
+		var n: SpectreModel = v.node; var L: float = Vector2(n.position.x - p.x, n.position.z - p.z).length(); v.t -= dt; n.position += v.go * dt; n.mat.set_shader_parameter("alpha", .85 * clampf((v.t0 - v.t) * 1.4, 0, 1) * clampf(v.t, 0, 1))
+		if L < 4.6 or v.t <= 0 or not walk(cell(n.position)): vigil.erase(v); _gone(n, L < 4.6)
+	vigil_t -= dt; if vigil_t > 0 or not vigil.is_empty() or is_instance_valid(shade) or ch(cell(p)) != "#": return
+	vigil_t = 1.5; var fw := -m.player.cam.global_basis.z; var d := Vector2i(roundi(fw.x), 0) if absf(fw.x) > absf(fw.z) else Vector2i(0, roundi(fw.z)); var c := cell(p); var k := 0
+	while k < 4 and walk(c + d * (k + 1)): k += 1
+	if k < 3: return
+	k = 3
+	vigil_t = randf_range(11, 19); var side := Vector3(-d.y, 0, d.x); var away := Vector3(d.x, 0, d.y); var walks := randf() < .5; Sfx.at("whisper", global_position + mid(c + d * k), 1.3, .7)
+	for i in (2 if Soulfx.low() else 3):
+		var n := Mourner.model(); add_child(n); n.position = mid(c + d * k) + side * (i - 1) * .95 - away * (.5 * absf(i - 1)); n.rotation.y = atan2(away.x, away.z) + (0.0 if walks else PI); n.mat.set_shader_parameter("alpha", 0.0); n.mat.set_shader_parameter("gain", 1.7); n.mat.set_shader_parameter("rim", 1.6); n.set_pose(Wraith.P.idle if not walks else Mourner.WALK, 40); vigil.append({ node = n, t = 7.0, t0 = 7.0, go = away * .9 if walks else Vector3.ZERO })
+func _gone(n: SpectreModel, near: bool) -> void:
+	if near: Sfx.at("breath", n.global_position, 1.0, .8); Soulfx.smoke(m, n.global_position + Vector3.UP, Color(.16, .30, .30), .5, 3, 1.1)
+	var w := n.create_tween(); w.tween_method(func(v: float): n.mat.set_shader_parameter("dissolve", v), 0.0, 1.0, .6); w.tween_callback(n.queue_free)
+func _hush() -> void:
+	for v in vigil: _gone(v.node, false)
+	vigil.clear()
 
 # ---- a perseguidora: vem pelas costas, por dentro das paredes, e se desfaz quando a lanterna a encara
 func _banish() -> void: if is_instance_valid(shade): _fade(1.0)
@@ -343,6 +441,7 @@ func _rest(k: float) -> void: _fade(.1); shade_t = randf_range(15, 24) - 2 * lit
 
 ## A Mãe desperta: a pedra sobe de volta e as velas da câmara se acendem uma a uma.
 func _wake() -> void:
+	_hush()
 	woke = true; _banish(); m.player.area = Rect2(-3.3 * C, -2.85 * C, 6.6 * C, 5.7 * C - .2); slab.create_tween().tween_property(slab, "position:y", 0.0, .5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC); Mats.collider(Vector3(C, 4, .6), slab.position * Vector3(1, 0, 1) + Vector3(0, 2, 0), self); Sfx.play("door_slam", 1.1, .6); Fx.kick(.6); var at := global_position + Vector3(0, 0, -5.4)
 	for i in 5: m.later(.35 * i, func(): Fx.ring(at, FIRE, 1.6 + i * .9, .6, 1.3); Sfx.at("knock", at, 1.2, .55 + .06 * i); Fx.kick(.15 + .07 * i); arms(m, at, .8 + i * .4, 4, 1.5, 2.6 - .3 * i))
 	m.later(1.7, func(): Soulfx.crack(m, at, Color(1, .35, .15), 5.0, 4.0); Soulfx.flames(m, at, Color(1, .5, .1), Color(.7, .05, .02), 2.2, 1.1, 12, 1.8); Fx.pillar(at, FIRE, 1.6, 8, 1.2); Fx.flash(at + Vector3.UP * 2, FIRE, 14, 16, .8); m.wake_boss(at, Mother.new()))

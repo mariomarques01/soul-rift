@@ -122,7 +122,14 @@ func _ready() -> void:
 			"cr_hand": go.call(Vector2i(1, 15), 0.0); await _w(.2); go.call(Vector2i(1, 14), 0.0, Vector3(0, 0, .6)); await _w(1.2)
 			"cr_altar": go.call(Vector2i(7, 15), 0.0, Vector3(0, 0, 1)); await _w(.5)
 			"cr_lit": go.call(Vector2i(7, 15), 0.0, Vector3(0, 0, 1)); y._kindle(0); await _w(1.0)
-			"cr_burst": go.call(Vector2i(1, 15), 0.0); y.traps.clear(); await _w(.3); y.rouse([["bruxa"]], Callable()); await _w(.5); var t: Dictionary = y.coffins.filter(func(q): return q.used)[0]; var v: Vector3 = t.pos - y.here(); p.snap(p.global_position, atan2(-v.x, -v.z)); await _w(1.0)
+			"cr_burst": go.call(Vector2i(1, 15), 0.0); y.traps.clear(); await _w(.3); y.rouse(["bruxa"], Callable()); await _w(.5); var t: Dictionary = y.coffins.filter(func(q): return q.used)[0]; var v: Vector3 = t.pos - y.here(); p.snap(p.global_position, atan2(-v.x, -v.z)); await _w(1.0)
+			"cr_hand2": go.call(Vector2i(1, 14), 0.3, Vector3(0, 0, 1.0)); y.traps.map(func(t): t.freed = true); await _w(1.4); p.snap(p.global_position, PI / 2 - .5)
+			"cr_wall", "cr_water", "cr_wave":
+				go.call(Vector2i(7, 14) if k == "cr_wave" else Vector2i(4, 17), 0.0 if k == "cr_wave" else -PI / 2, Vector3(0, 0, 3.5) if k == "cr_wave" else Vector3.ZERO); y.traps.clear(); y.vigil_t = 99; await _w(.3); y.busy = true; y.alive = 9
+				if k == "cr_wave": y.rouse(["alma", "alma", "alma", "alma", "alma"], Callable()); await _w(6.0)
+				elif k == "cr_wall": y._from_wall("alma"); await _w(2.1)
+				else: y._from_water("alma"); await _w(1.35)
+			"cr_vigil": go.call(Vector2i(4, 17), -PI / 2); y.traps.clear(); y.vigil_t = 0; await _w(2.0)
 			"cr_shade": go.call(Vector2i(4, 17), -PI / 2); y.shade_t = 0; await _w(.3); y.shade.position = Catacomb.mid(Vector2i(6, 17)); await _w(.5)
 			"cr_hall": y.opened = true; go.call(Vector2i(7, 9), 0.0); await _w(.5)
 			_:
@@ -175,6 +182,10 @@ func _ready() -> void:
 				p.yaw = PI / 2; p.god = false; y.nurse_t = .1; await _w(.3); p.yaw = -PI / 2
 				for i in 24: await _w(.5); print("costas %.1f enfermeira %s vida %.0f" % [i * .5, "%.1f m" % y.nurse.global_position.distance_to(p.global_position) if is_instance_valid(y.nurse) else "-", p.hp])
 				y.chair_t = 0; y.nurse_t = 999; var c0: Vector3 = y.chair.position; await _w(3.0); print("cadeira andou ", y.chair.position != c0)
+			"ho_stuck": # fantasma preso na parede, caçador parado: precisa sair sozinho
+				go.call(Vector3(-3.04, 0, 25.18), 0.0); y.busy = true; y.alive = 1; var f: Foe = m.spawn("infernal", Mission.HOSPITAL_AT + Vector3(-1.8, 0, 26.1), Mission.HOSPITAL_AT, 11); f.hp = 9999; var blind := 0.0; var worst := 0.0
+				for i in 300: await _w(.1); blind = 0.0 if p.clear_line(p.global_position + Vector3.UP * 1.3, f.global_position + Vector3.UP * 1.3) else blind + .1; worst = maxf(worst, blind)
+				print("preso no máximo %.1f s" % worst)
 			"ho_gate": go.call(Vector3(0, 0, 13.5), 0); await _w(.4)
 			_:
 				y.opened = true; y.gate.queue_free(); go.call(Vector3(0, 0, 6.0), 0.0); await _w(2.4 if k == "ho_wake" else 6.5); var b: Cirurgiao = m.boss; var z := func(q: String): b.cool = 9; b.last = q; b.position = Mission.HOSPITAL_AT + Vector3(0, 0, -2.5); b.yaw = 0; b._pick(); b.last = q; b.did = false; b.n = 0; b.go(q); p.snap(Mission.HOSPITAL_AT + Vector3(0, 0, 4.0), 0); m.hud.toasts.clear()

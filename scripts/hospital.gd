@@ -442,8 +442,8 @@ func _herd(dt: float) -> void:
 	for f: Foe in get_tree().get_nodes_in_group("foes"):
 		if f.big: continue
 		f.home = Vector3(pp.x, f.home.y, pp.z); f.bounds = 11; if f.spawn_t > 0: continue
-		var d := f.to_player(); var L := d.length(); var t: float = f.get_meta("lost", 0.0); t = t + dt if L > 1.2 and not m.player.clear_line(pp + Vector3.UP * 1.3, f.global_position + Vector3.UP * 1.3) else 0.0; f.set_meta("lost", t)
-		if L > 1.5 and (t > .5 or f.weak and L > 4.5): f.position += d / L * dt * (2.4 if f.weak else 3.6)
+		var d := f.to_player(); var L := d.length(); var t: float = f.get_meta("lost", 0.0); t = t + dt if L > .7 and not m.player.clear_line(pp + Vector3.UP * 1.3, f.global_position + Vector3.UP * 1.3) else 0.0; f.set_meta("lost", t)
+		if L > .7 and (t > .5 or f.weak and L > 4.5): f.position += d / L * dt * (2.4 if f.weak else 3.6)
 		if t > .5 and f.get_meta("thru", 0.0) < m.time: for r: Rect2 in walls: if r.grow(.15).has_point(Vector2(f.position.x - position.x, f.position.z - position.z)): f.set_meta("thru", m.time + 2.0); var at := f.global_position + Vector3.UP * 1.3; Fx.spark(at, f.tint, 1.0, .5); Soulfx.smoke(m, at, f.tint.darkened(.5), .5, 2, .8); Sfx.at("portal", at, .5, 1.6); break
 
 func rouse(pl: Array, cb: Callable) -> void:

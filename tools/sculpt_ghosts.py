@@ -441,9 +441,39 @@ def enfermeira():
     g.hair(54,(.10,.30),(.055,.045,.045),w=(.008,.015),spread=.03); g.ring('sk','hips',[a,b],g.hp+.02,.50,8,2); g.save(True)
 
 def braco():
-    """Braço solto que sai das paredes e do chão da cripta: cotovelo na origem, mão para +Z."""
-    def P(h,P): P['wrist.L']=((.30,-.90,.30),'finger3-1.L')
-    g=Ghost('braco',{**mk('male',.8,'min','min'),**gaunt(1.3)},2.0,pose=P); h=g.h; m=(h.G=='body')&(h.fw('fore.l','hand.l','fing.l')>.35); q=h.part(m,(.44,.44,.46)); raw=q.raw; v,t=fast_simplification.simplify(q.p.astype('f4'),q.t.astype('i4'),target_reduction=.55,agg=4); i=cKDTree(q.p).query(v)[1]; A,Z=V(*g.B['fore.l'][1]),V(*g.B['hand.l'][1]); ax=unit(Z-A); n1=unit(np.cross(V(0,0,1),ax)); n2=np.cross(ax,n1); R=np.stack([n1,n2,ax],1); L=(v-A)@R; k=sstep(.16,-.02,L[:,2])[:,None]; c=q.c[i].copy(); c[:,:3]=c[:,:3]*(.55+.45*sstep(-.05,.5,L[:,2])[:,None])*(1-.8*k); tip=sstep(.36,.46,L[:,2])[:,None]; c[:,:3]*=1-.45*tip; e=Part(L.astype(np.float32),(q.n[i]@R).astype(np.float32),c,np.zeros((len(v),2)),t); e.W=None; e.bone='root'; e.uv2=raw[i]; g.parts=[e]; g.B={'root':(None,(0,0,0),(0,0,.3))}; print('mão até z',round(float(L[:,2].max()),2)); g.save(True)
+    """Braço que rasga a pedra da cripta: sai do meio do úmero, palma para baixo (-Y), mão para +Z. O shader arm dobra cotovelo, punho e dedos."""
+    D=(.10,-.99,.04)
+    def P(h,P): P['upperarm01.L']=(D,'lowerarm01.L'); P['lowerarm01.L']=(D,'wrist.L'); P['wrist.L']=(D,'finger3-1.L')
+    g=Ghost('braco',{**mk('male',1.,'min','min'),**gaunt(1.5)},2.0,pose=P); h=g.h; J=h.j; r=g.rng; A,E,W,K=J('upperarm01.L'),J('lowerarm01.L'),J('wrist.L'),J('finger3-1.L'); ax=unit(W-A); O=A+(E-A)*.42
+    pn=unit(np.cross(J('finger2-1.L')-W,J('finger5-1.L')-W)); pn=pn if pn@(J('finger3-3.L','tail')-K)>0 else -pn; y=unit(-pn+ax*(pn@ax)); R=np.stack([np.cross(y,ax),y,ax],1); loc=lambda p:(np.asarray(p)-O)@R; z=[float(loc(q)[2]) for q in(E,W,K)]
+    m=(h.G=='body')&(h.fw('arm.l','fore.l','hand.l','fing.l')>.5); q=h.part(m,(.46,.455,.45)); ce=loc(q.p); keep=ce[q.t].mean(1)[:,2]>-.07; raw=q.raw; v,t=fast_simplification.simplify(q.p.astype('f4'),q.t[keep].astype('i4'),target_reduction=.60,agg=4); i=cKDTree(q.p).query(v)[1]; L=loc(v); c=q.c[i].copy(); zz=L[:,2]
+    c[:,:3]*=(.25+.75*sstep(-.05,.14,zz))[:,None]; kn=np.min([np.linalg.norm(L-loc(J(f'finger{f}-{k}.L')),axis=1) for f in '2345' for k in '123'],0); c[:,:3]*=(1-.30*sstep(.016,.006,kn))[:,None]; tp=np.min([np.linalg.norm(L-loc(J(f'finger{f}-3.L','tail')),axis=1) for f in '12345'],0); k=sstep(.045,.005,tp)[:,None]; c[:,:3]=c[:,:3]*(1-k*.85)+V(.05,.04,.045)*k*.85; c[:,3]=1
+    e=Part(L.astype(np.float32),(q.n[i]@R).astype(np.float32),c,np.zeros((len(v),2)),t); e.uv2=raw[i]; ps=[e]
+    for f in '12345': # garras
+        a,b=loc(J(f'finger{f}-3.L')),loc(J(f'finger{f}-3.L','tail')); d=unit(b-a); u=tube([b-d*.016+V(0,.004,0),b+d*.006+V(0,.004,0),b+d*.034-V(0,.006,0)],.0062,.0006,(.20,.17,.13),n=6,m=6); u.uv2=np.full((len(u.p),2),-1.); ps.append(u)
+    nu,nv=22,9; th=np.linspace(0,2*np.pi,nu,endpoint=False) # manga podre, presa no úmero
+    Q=np.zeros((nu,nv,3)); C=np.zeros((nu,nv,4)); U=np.zeros((nu,nv,2))
+    for j in range(nv):
+        k=j/(nv-1); f=np.sin(th*5+k*4)*.6+np.sin(th*3-k*3)*.4; rr=.060+.018*k+.010*f; Q[:,j]=np.c_[np.cos(th)*rr,np.sin(th)*rr,np.full(nu,-.06+(z[0]+.05)*k)]; C[:,j]=np.c_[np.outer(.45+.55*(f*.5+.5),(.17,.15,.125))*(.4+.6*k),np.zeros(nu)]; U[:,j]=np.c_[np.full(nu,3.5),np.full(nu,.05+.95*k)]
+    q=grid(Q,C,U,True); o=(q.n*(q.p*V(1,1,0))).sum(); q.n,q.t=(-q.n,q.t[:,::-1]) if o<0 else (q.n,q.t); q.uv2=np.full((len(q.p),2),-2.); ps.append(q)
+    for s0,w in((z[1]-.075,.020),(z[1]-.045,.018),(z[0]+.10,.022)): # voltas de atadura no antebraço
+        mk_=L[np.abs(zz-s0)<.02]; ct=mk_.mean(0); rd=np.linalg.norm((mk_-ct)[:,:2],axis=1).max()*.98; Q=np.zeros((16,3,3)); C=np.zeros((16,3,4)); t2=np.linspace(0,2*np.pi,16,endpoint=False)
+        for j in range(3): Q[:,j]=ct*V(1,1,0)+np.c_[np.cos(t2)*(rd+.003),np.sin(t2)*(rd+.003),s0+(j-1)*w*.6+.012*np.sin(t2+s0*40)]; C[:,j]=np.c_[np.outer(.7+.3*r.random(16),(.34,.30,.23)),np.ones(16)]
+        q=grid(Q,C,np.zeros((16,3,2)),True); q.n=((q.p-ct)*V(1,1,0)/rd).astype(np.float32); q.uv2=np.full((len(q.p),2),-1.); ps.append(q); q=strip([ct*V(1,1,0)+V(rd,0,s0),ct*V(1,1,0)+V(rd+.02,-.05,s0+.01),ct*V(1,1,0)+V(rd+.01,-.16,s0-.01)],.016,(.30,.26,.20),(0,0,1),n=7,rng=r); q.uv2=np.full((len(q.p),2),-2.); ps.append(q)
+    for q in ps: q.W=None; q.bone='root'
+    g.parts=ps; g.B={'root':(None,(0,0,0),(0,0,.3))}; print('cotovelo %.3f punho %.3f nós %.3f ponta %.3f'%(*z,L[:,2].max()),sum(len(q.t) for q in ps)); g.save(True)
+
+def amortalhado():
+    """Os Amortalhados: enterrados vivos nas paredes, rosto afundado na mortalha, boca aberta num grito sem ar."""
+    def P(h,P): P['neck02']=about((0,0,1),7); P['head']=about((0,0,1),9)
+    g=Ghost('amortalhado',{**mk('male',1.,'min','min'),**gaunt(1.7),**face(1.7,1.)},1.95,jaw=20,pose=P); h=g.h; c=(.40,.385,.33); g.skin((.47,.47,.46),both(bare(g.nk-.10),fore),cut=.88,bruise=(.20,.18,.20))
+    hood(g,c,.98,.02,.20); a=g.drape(g.sh+.03,.04,torso(g,.3,g.sh+.05),c,nu=46,nv=14,off=.026,fold=.036,fr=9,flare=.12,hem=.24,tear=(.0,1.08)); g.sleeve(V(*c)*.9,r0=.07,r1=.12,drop=.30,tear=(.05,1.05),fold=.018,nu=12,nv=7)
+    for i in range(3): # cordas que amarravam o corpo
+        y=g.hp+.42-.21*i; X=a.p[np.abs(a.p[:,1]-y)<.05]; th=np.linspace(0,2*np.pi,21); pts=[]
+        for t in th: d=V(np.sin(t),0,np.cos(t)); pts.append(d*(float((X@d).max())+.004)+V(0,y+.035*np.sin(t+i*2),0))
+        q=tube(pts,.011,.011,(.13,.10,.07),n=26,m=4); q.W=None; g.near(q); q.uv2=np.full((len(q.p),2),-1.); g.add(q)
+    for i in range(9): t=g.rng.uniform(0,6.28); d=V(np.sin(t),0,np.cos(t)); g.rag(d*V(.20,0,.15)+V(0,g.rng.uniform(g.hp-.1,g.sh-.15),0),g.rng.uniform(.5,.9),g.rng.uniform(.03,.06),V(*c)*.8,d*.3,side=(np.cos(t),0,-np.sin(t)))
+    g.ring('sk','hips',[a],g.hp+.02,.06,8,2); g.save(False)
 
 if __name__=='__main__':
-    for k in sys.argv[1:] or ['observer','bruxa','ceifador','carcereiro','necromante','imitador','rastejante','devorador','infernal','mae','sineiro','cirurgiao','enfermeira','braco']: globals()[k]()
+    for k in sys.argv[1:] or ['observer','bruxa','ceifador','carcereiro','necromante','imitador','rastejante','devorador','infernal','mae','sineiro','cirurgiao','enfermeira','braco','amortalhado']: globals()[k]()

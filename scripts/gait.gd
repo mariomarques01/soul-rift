@@ -11,6 +11,7 @@ const STYLE := {
 	devorador = { m = "fly", lean = 4.0, bank = 3.5, hov = .05, arm = 3.0 },
 	infernal = { m = "fly", lean = 6.0, bank = 5.0, hov = .05, arm = 4.0 },
 	sem_rosto = { m = "fly", lean = 4.2, bank = 3.0, hov = .03, arm = 6.0 },
+	amortalhado = { m = "fly", lean = 6.0, bank = 6.0, hov = .05, arm = 5.0 },
 	bruxa = { m = "fly", lean = 6.5, bank = 6.5, hov = .07, arm = 4.0 },
 	ceifador = { m = "fly", lean = 6.5, bank = 5.0, hov = .05, arm = 4.5 },
 	necromante = { m = "fly", lean = 5.5, bank = 5.5, hov = .05, arm = 4.0 },
